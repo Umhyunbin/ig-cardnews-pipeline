@@ -86,6 +86,14 @@ class CardNewsPayload(BaseModel):
     """Gemini가 Structured Output으로 반환하는 전체 카드뉴스 JSON 스키마."""
 
     topic_title: str = Field(description="카드뉴스 대표 한글 제목 (15~32자, 평문)")
+    story_anchor_subject: str = Field(
+        default="",
+        description="전체 이야기의 핵심 주인공·사물·사건을 나타내는 영문 2~4단어 (예: golden retriever rescue, loggerhead sea turtle)",
+    )
+    story_visual_style: str = Field(
+        default="warm natural documentary photography",
+        description="전체 카드가 공유할 일관된 사진 톤/분위기 (영문)",
+    )
     source_name: str = Field(description="원문 매체/기관명")
     source_url: str = Field(description="원문 기사 URL")
     original_title: str = Field(default="", description="원문 기사 제목")
@@ -106,7 +114,7 @@ class CardNewsPayload(BaseModel):
         description="#으로 시작하는 한글·영문 해시태그 목록 (공백 없이)",
     )
 
-    @field_validator("topic_title", "source_name", "original_title", "category_tag", mode="before")
+    @field_validator("topic_title", "story_anchor_subject", "story_visual_style", "source_name", "original_title", "category_tag", mode="before")
     @classmethod
     def sanitize_meta_text(cls, v: object) -> str:
         return clean_display_text("" if v is None else str(v))
@@ -164,9 +172,10 @@ DRAFT_SYSTEM_INSTRUCTION = """당신은 일상에 지친 사람들에게 따뜻�
    - 1번 슬라이드: `cover` (시선을 끄는 담백한 제목 + 짧은 부제)
    - 2~(N-1)번 슬라이드: `body` (핵심 사건을 차근차근 들려주는 4~5장, 각 장 본문은 2~3줄로 간결하게)
    - 마지막 N번 슬라이드: `cta` (마음이 편안해지는 한 줄 여운 + 저장·공유·팔로우 유도)
-3. 이미지 매칭 힌트:
-   - 각 슬라이드마다 `image_query`에 해당 슬라이드 장면을 가장 잘 나타내는 짧은 영문 검색 키워드(3~5단어, 고유명사 대신 구체적 피사체·분위기 위주)를 넣으세요.
-   - `image_prompt`에는 텍스트·워터마크가 없는 자연스러운 다큐멘터리 사진 느낌의 짧은 영문 묘사를 넣으세요.
+3. 전체 스토리 중심 이미지 매칭 힌트:
+   - `story_anchor_subject`에 전체 이야기의 핵심 주인공·사물·사건을 영문 2~4단어로 적으세요 (예: "golden retriever rescue").
+   - `story_visual_style`에 전체 카드가 공유할 사진 톤을 영문으로 적으세요 (예: "warm natural documentary photography").
+   - 모든 슬라이드의 `image_query`와 `image_prompt`는 **반드시 `story_anchor_subject`를 포함해** 같은 이야기의 흐름(발단→전개→전환→결말) 속 장면을 묘사하세요.
 4. 절대 금지 서식: 표지 제목, 본문, 배지, 강조 문구, CTA 문구 안에 `\\n`, `/n`, `\\t`, 마크다운(`**`, `__`, 백틱), HTML 태그를 절대 넣지 말고 사람이 그대로 읽는 자연스러운 평문으로만 작성하세요.
 5. 출처 표기: `source_name`과 `source_url`을 정확히 유지하고, 캡션 끝에도 출처를 자연스럽게 밝혀 주세요.
 6. 해시태그: `#`으로 시작하는 관련 해시태그 6~10개를 공백 없이 생성하세요.
@@ -176,7 +185,7 @@ POLISH_SYSTEM_INSTRUCTION = """당신은 10년 차 한국어 라이프스타일 
 아래 카드뉴스 초안 JSON을 **AI가 쓴 티가 전혀 나지 않고, 실제 사람이 조용히 건네는 글처럼** 자연스럽게 윤문해 주세요.
 
 [윤문 원칙]
-1. 팩트 불변: 기사 속 사실, 숫자, 날짜, 고유명사, 슬라이드 장수, `slide_number`, `layout_type`, `source_name`, `source_url`, `original_title`, `published_date`, `source_domain`, `image_query`, `image_prompt`는 절대 바꾸지 마세요.
+1. 팩트 불변: 기사 속 사실, 숫자, 날짜, 고유명사, 슬라이드 장수, `slide_number`, `layout_type`, `source_name`, `source_url`, `original_title`, `published_date`, `source_domain`, `story_anchor_subject`, `story_visual_style`, `image_query`, `image_prompt`는 절대 바꾸지 마세요.
 2. AI 티 제거:
    - 과도한 감탄·미사여구 삭제: "놀랍게도", "마법 같은", "그야말로", "가슴이 뭉클해지는", "따뜻한 기적", "여러분도 ~해 보세요"
    - 번역투 피동·딱딱한 한자어 제거: "~되어졌습니다", "~에 의해", "~함을 보였습니다", "~을 통해"
@@ -272,7 +281,9 @@ def _polish_draft(
             f"윤문 결과 슬라이드 수 불일치: 초안={len(draft.slides)}, 윤문={len(polished.slides)}"
         )
 
-    # 이미지 검색 힌트가 혹시 바뀌거나 비어 있으면 초안 값으로 안전하게 복원
+    # 스토리 앵커 및 이미지 검색 힌트가 바뀌거나 비어 있으면 초안 값으로 안전하게 복원
+    polished.story_anchor_subject = draft.story_anchor_subject or polished.story_anchor_subject
+    polished.story_visual_style = draft.story_visual_style or polished.story_visual_style
     for orig_s, pol_s in zip(draft.slides, polished.slides):
         pol_s.image_query = orig_s.image_query or pol_s.image_query
         pol_s.image_prompt = orig_s.image_prompt or pol_s.image_prompt

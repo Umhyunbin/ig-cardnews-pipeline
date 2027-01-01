@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="{{ theme | default('dark') }}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, initial-scale=1.0" />
+  <title>{{ payload.topic_title }} - {{ slide.slide_number }}/{{ total_slides }}</title>
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
+  />
+  <style>
+    :root {
+      /* 포인트 컬러 (환경변수 ACCENT_COLOR 로 변경 가능) */
+      --accent: {{ accent_color | default('#2563EB') }};
+      --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+      --accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
+
+      /* 기본 테마: 미니멀 다크모드 */
+      --bg: #0B1020;
+      --bg-glow: radial-gradient(circle at 86% 10%, rgba(37, 99, 235, 0.22), transparent 48%),
+                 radial-gradient(circle at 12% 90%, rgba(56, 189, 248, 0.12), transparent 44%);
+      --surface: rgba(255, 255, 255, 0.06);
+      --surface-strong: rgba(255, 255, 255, 0.10);
+      --border: rgba(255, 255, 255, 0.13);
+      --text-primary: #F8FAFC;
+      --text-secondary: #CBD5E1;
+      --text-muted: #94A3B8;
+      --dot-inactive: rgba(255, 255, 255, 0.24);
+      --badge-text: #DBEAFE;
+      --cover-overlay: linear-gradient(
+        180deg,
+        rgba(11, 16, 32, 0.52) 0%,
+        rgba(11, 16, 32, 0.30) 32%,
+        rgba(11, 16, 32, 0.84) 64%,
+        rgba(11, 16, 32, 0.96) 100%
+      );
+      --media-scrim: linear-gradient(180deg, rgba(11, 16, 32, 0.28) 0%, rgba(11, 16, 32, 0.04) 45%, rgba(11, 16, 32, 0.56) 100%);
+      --glass-bg: rgba(11, 16, 32, 0.58);
+    }
+
+    /* 화이트 테마 전환용: data-theme="light" */
+    [data-theme="light"] {
+      --bg: #FFFFFF;
+      --bg-glow: radial-gradient(circle at 88% 12%, rgba(37, 99, 235, 0.08), transparent 46%),
+                 radial-gradient(circle at 8% 92%, rgba(37, 99, 235, 0.05), transparent 42%);
+      --surface: #F8FAFC;
+      --surface-strong: #EFF6FF;
+      --border: #E2E8F0;
+      --text-primary: #0F172A;
+      --text-secondary: #334155;
+      --text-muted: #64748B;
+      --dot-inactive: #CBD5E1;
+      --badge-text: #1D4ED8;
+      --cover-overlay: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.58) 0%,
+        rgba(255, 255, 255, 0.18) 30%,
+        rgba(255, 255, 255, 0.86) 62%,
+        rgba(255, 255, 255, 0.98) 100%
+      );
+      --media-scrim: linear-gradient(180deg, rgba(15, 23, 42, 0.16) 0%, rgba(15, 23, 42, 0.02) 45%, rgba(15, 23, 42, 0.34) 100%);
+      --glass-bg: rgba(255, 255, 255, 0.84);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 1080px;
+      height: 1350px;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+
+    .canvas {
+      position: relative;
+      width: 1080px;
+      height: 1350px;
+      padding: 58px 68px 54px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background-color: var(--bg);
+      background-image: var(--bg-glow);
+      overflow: hidden;
+    }
+
+    /* 표지 풀블리드 배경 이미지 + 가독성 그라데이션 */
+    .cover-bg-wrap {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .cover-bg-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: {{ image_position | default('center center') }};
+      transform: {{ image_transform | default('scale(1.02)') }};
+      display: block;
+    }
+
+    .cover-bg-overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--cover-overlay);
+    }
+
+    .topbar,
+    .main,
+    .footer {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* 상단 바 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 23px;
+      font-weight: 500;
+      color: var(--text-muted);
+      letter-spacing: -0.01em;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      padding: 9px 20px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .brand-sep {
+      color: var(--text-muted);
+      opacity: 0.7;
+      font-weight: 400;
+    }
+
+    .brand-channel {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+
+    .page-counter {
+      font-variant-numeric: tabular-nums;
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--text-primary);
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+    }
+
+    /* 공통 배지 */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--badge-text);
+      font-size: 23px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    /* 레이아웃 본체 */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 28px 0 24px;
+    }
+
+    /* ================= 표지(cover) ================= */
+    .layout-cover {
+      justify-content: flex-end;
+      padding-bottom: 18px;
+    }
+
+    .layout-cover .emoji-mark {
+      font-size: 68px;
+      line-height: 1;
+      margin-bottom: 22px;
+    }
+
+    .layout-cover .badge {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .layout-cover .headline {
+      margin-top: 26px;
+      font-size: 74px;
+      line-height: 1.2;
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      color: var(--text-primary);
+      white-space: pre-line;
+    }
+
+    .layout-cover .subheadline {
+      margin-top: 24px;
+      font-size: 33px;
+      line-height: 1.5;
+      font-weight: 500;
+      color: var(--text-secondary);
+      max-width: 900px;
+    }
+
+    .cover-meta {
+      margin-top: 38px;
+      padding: 22px 28px;
+      border-radius: 22px;
+      background: var(--glass-bg);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 23px;
+      color: var(--text-secondary);
+    }
+
+    .cover-meta .swipe-cue {
+      color: var(--badge-text);
+      font-weight: 700;
+    }
+
+    /* ================= 본문(body): 상단 이미지 + 하단 설명 ================= */
+    .layout-body {
+      justify-content: flex-start;
+      gap: 30px;
+    }
+
+    .media-frame {
+      position: relative;
+      width: 100%;
+      height: 430px;
+      border-radius: 28px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .media-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: {{ image_position | default('center center') }};
+      transform: {{ image_transform | default('scale(1.02)') }};
+      display: block;
+    }
+
+    .media-scrim {
+      position: absolute;
+      inset: 0;
+      background: var(--media-scrim);
+      pointer-events: none;
+    }
+
+    .media-overlay-top {
+      position: absolute;
+      top: 22px;
+      left: 24px;
+      right: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 2;
+    }
+
+    .media-overlay-top .badge {
+      background: var(--glass-bg);
+      border-color: var(--border);
+      color: var(--text-primary);
+      backdrop-filter: blur(8px);
+    }
+
+    .step-chip {
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    .media-caption {
+      position: absolute;
+      bottom: 18px;
+      left: 24px;
+      font-size: 19px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.88);
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      z-index: 2;
+    }
+
+    [data-theme="light"] .media-caption {
+      color: #FFFFFF;
+    }
+
+    .body-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 6px 8px 0;
+    }
+
+    .layout-body .headline {
+      font-size: 52px;
+      line-height: 1.25;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+      white-space: pre-line;
+    }
+
+    .divider {
+      width: 64px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--accent);
+      margin: 24px 0 26px;
+    }
+
+    .body-list {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .body-line {
+      font-size: 32px;
+      line-height: 1.54;
+      font-weight: 400;
+      color: var(--text-secondary);
+      letter-spacing: -0.015em;
+    }
+
+    .quote-card {
+      margin-top: 28px;
+      padding: 24px 30px;
+      border-radius: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 7px solid var(--accent);
+      font-size: 27px;
+      line-height: 1.48;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* ================= 마무리(cta) + 출처 카드 ================= */
+    .layout-cta {
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      gap: 0;
+    }
+
+    .cta-hero-strip {
+      position: relative;
+      width: 100%;
+      height: 220px;
+      border-radius: 26px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin-bottom: 30px;
+      flex-shrink: 0;
+    }
+
+    .cta-hero-strip img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: {{ image_position | default('center center') }};
+      transform: scale(1.06);
+      display: block;
+    }
+
+    .cta-hero-strip .media-scrim {
+      background: linear-gradient(180deg, rgba(11, 16, 32, 0.25) 0%, rgba(11, 16, 32, 0.58) 100%);
+    }
+
+    .cta-emoji-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 74px;
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .layout-cta .headline {
+      margin-top: 20px;
+      font-size: 56px;
+      line-height: 1.24;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      white-space: pre-line;
+    }
+
+    .layout-cta .subheadline {
+      margin-top: 20px;
+      font-size: 30px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      max-width: 820px;
+    }
+
+    .cta-grid {
+      margin-top: 34px;
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    .cta-pill {
+      padding: 22px 14px;
+      border-radius: 22px;
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cta-pill .icon {
+      font-size: 32px;
+    }
+
+    .cta-pill .label {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .cta-pill .desc {
+      font-size: 19px;
+      color: var(--text-muted);
+    }
+
+    /* 마지막 페이지 뉴스 출처 카드 */
+    .source-card {
+      margin-top: 30px;
+      width: 100%;
+      padding: 24px 28px;
+      border-radius: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 7px solid var(--accent);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .source-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .source-card-date {
+      color: var(--text-muted);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .source-card-title {
+      font-size: 22px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--text-primary);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .source-card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 19px;
+      color: var(--text-muted);
+    }
+
+    .source-card-url {
+      color: var(--badge-text);
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 560px;
+    }
+
+    /* 하단 인디케이터 */
+    .footer {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--dot-inactive);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: {{ ((slide.slide_number / total_slides) * 100) | round(1) }}%;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    .footer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 21px;
+      color: var(--text-muted);
+    }
+
+    .dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--dot-inactive);
+    }
+
+    .dot.active {
+      width: 28px;
+      background: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="canvas">
+    {% if slide.layout_type == 'cover' %}
+    <div class="cover-bg-wrap">
+      <img class="cover-bg-img" src="{{ slide_image_uri }}" alt="" />
+      <div class="cover-bg-overlay"></div>
+    </div>
+    {% endif %}
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>{{ account_handle | default('@warm.daily.news') }}</span>
+        {% if channel_name %}
+        <span class="brand-sep">·</span>
+        <span class="brand-channel">{{ channel_name }}</span>
+        {% endif %}
+      </div>
+      <div class="page-counter">{{ "%02d" | format(slide.slide_number) }} / {{ "%02d" | format(total_slides) }}</div>
+    </header>
+
+    {% if slide.layout_type == 'cover' %}
+    <main class="main layout-cover">
+      {% if slide.emoji %}
+      <div class="emoji-mark">{{ slide.emoji }}</div>
+      {% endif %}
+      <div class="badge">{{ slide.badge or payload.category_tag }}</div>
+      <h1 class="headline">{{ slide.headline }}</h1>
+      {% if slide.subheadline %}
+      <p class="subheadline">{{ slide.subheadline }}</p>
+      {% endif %}
+      <div class="cover-meta">
+        <span>출처 · {{ payload.source_name }} | {{ payload.published_date or date_str }}</span>
+        <span class="swipe-cue">밀어서 이야기 보기 →</span>
+      </div>
+    </main>
+
+    {% elif slide.layout_type == 'cta' %}
+    <main class="main layout-cta">
+      <div class="cta-hero-strip">
+        <img src="{{ slide_image_uri }}" alt="" />
+        <div class="media-scrim"></div>
+        {% if slide.emoji %}
+        <div class="cta-emoji-overlay">{{ slide.emoji }}</div>
+        {% endif %}
+      </div>
+
+      <div class="badge">{{ slide.badge or '오늘의 마무리' }}</div>
+      <h1 class="headline">{{ slide.headline }}</h1>
+      {% if slide.subheadline %}
+      <p class="subheadline">{{ slide.subheadline }}</p>
+      {% endif %}
+      {% if slide.body_lines %}
+      <p class="subheadline" style="margin-top: 14px; font-size: 27px;">{{ slide.body_lines[0] }}</p>
+      {% endif %}
+
+      <div class="cta-grid">
+        <div class="cta-pill">
+          <span class="icon">🔖</span>
+          <span class="label">저장하기</span>
+          <span class="desc">지칠 때 다시 보기</span>
+        </div>
+        <div class="cta-pill">
+          <span class="icon">💌</span>
+          <span class="label">공유하기</span>
+          <span class="desc">소중한 사람에게</span>
+        </div>
+        <div class="cta-pill">
+          <span class="icon">✨</span>
+          <span class="label">팔로우</span>
+          <span class="desc">매일 아침 8시 실화</span>
+        </div>
+      </div>
+
+      <section class="source-card" aria-label="뉴스 출처 정보">
+        <div class="source-card-header">
+          <span>📰 원문 뉴스 출처 · {{ payload.source_name }}</span>
+          <span class="source-card-date">발행일 {{ payload.published_date or date_str }}</span>
+        </div>
+        <div class="source-card-title">{{ payload.original_title or payload.topic_title }}</div>
+        <div class="source-card-meta">
+          <span>사실에 기반해 재구성했습니다</span>
+          <span class="source-card-url">{{ payload.source_domain or payload.source_url }}</span>
+        </div>
+      </section>
+    </main>
+
+    {% else %}
+    <main class="main layout-body">
+      <div class="media-frame">
+        <img src="{{ slide_image_uri }}" alt="" />
+        <div class="media-scrim"></div>
+        <div class="media-overlay-top">
+          <div class="badge">{{ slide.badge or payload.category_tag }}</div>
+          <span class="step-chip">STEP {{ "%02d" | format(slide.slide_number - 1) }}</span>
+        </div>
+        {% if not is_fallback_image %}
+        <div class="media-caption">이미지 출처 · {{ payload.source_name }}</div>
+        {% endif %}
+      </div>
+
+      <div class="body-content">
+        <h2 class="headline">{{ slide.headline }}</h2>
+        <div class="divider"></div>
+        <div class="body-list">
+          {% for line in slide.body_lines %}
+          <p class="body-line">{{ line }}</p>
+          {% endfor %}
+        </div>
+        {% if slide.highlight_quote %}
+        <blockquote class="quote-card">{{ slide.highlight_quote }}</blockquote>
+        {% endif %}
+      </div>
+    </main>
+    {% endif %}
+
+    <footer class="footer">
+      <div class="progress-track">
+        <div class="progress-fill"></div>
+      </div>
+      <div class="footer-row">
+        <span>{{ slide.footer_note or channel_name or payload.category_tag }}</span>
+        <div class="dots" aria-hidden="true">
+          {% for i in range(1, total_slides + 1) %}
+          <span class="dot {% if i == slide.slide_number %}active{% endif %}"></span>
+          {% endfor %}
+        </div>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

@@ -16,6 +16,8 @@ from urllib.parse import quote
 import requests
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from src.text_utils import clean_display_text
+
 if TYPE_CHECKING:
     from src.content_generator import CardNewsPayload
 
@@ -250,6 +252,38 @@ def build_fallback_svg_uri(theme: str, accent_color: str, slide_number: int) -> 
     return f"data:image/svg+xml;charset=utf-8,{quote(svg)}"
 
 
+
+def _sanitize_slide_for_render(slide: object) -> dict[str, object]:
+    """템플릿 렌더링 직전 모든 슬라이드 텍스트에서 \n, /n, 마크다운 등을 한 번 더 제거합니다."""
+    body_raw = getattr(slide, "body_lines", None) or []
+    return {
+        "slide_number": getattr(slide, "slide_number", 1),
+        "layout_type": getattr(slide, "layout_type", "body"),
+        "badge": clean_display_text(getattr(slide, "badge", "")),
+        "headline": clean_display_text(getattr(slide, "headline", "")),
+        "subheadline": clean_display_text(getattr(slide, "subheadline", "")),
+        "body_lines": [line for line in (clean_display_text(x) for x in body_raw) if line],
+        "highlight_quote": clean_display_text(getattr(slide, "highlight_quote", "")),
+        "emoji": str(getattr(slide, "emoji", "") or "").strip(),
+        "footer_note": clean_display_text(getattr(slide, "footer_note", "")),
+    }
+
+
+def _sanitize_payload_for_render(payload: object) -> dict[str, object]:
+    """템플릿 렌더링 직전 payload 메타 텍스트를 이중 정제합니다 (source_url은 보존)."""
+    return {
+        "topic_title": clean_display_text(getattr(payload, "topic_title", "")),
+        "source_name": clean_display_text(getattr(payload, "source_name", "")),
+        "source_url": str(getattr(payload, "source_url", "") or "").strip(),
+        "original_title": clean_display_text(getattr(payload, "original_title", "")),
+        "published_date": clean_display_text(getattr(payload, "published_date", "")),
+        "source_domain": clean_display_text(getattr(payload, "source_domain", "")),
+        "category_tag": clean_display_text(getattr(payload, "category_tag", "")),
+        "theme": str(getattr(payload, "theme", "dark") or "dark"),
+        "accent_color": str(getattr(payload, "accent_color", "#2563EB") or "#2563EB"),
+    }
+
+
 def render_slides_html(
     payload: CardNewsPayload,
     template_path: Path,
@@ -273,22 +307,30 @@ def render_slides_html(
         account_handle=account_handle,
         channel_name=channel_name,
     )
+    handle = clean_display_text(handle)
+    channel = clean_display_text(channel)
+    safe_payload = _sanitize_payload_for_render(payload)
     total_slides = len(payload.slides)
     available_images = list(image_data_uris or [])
     rendered_pages: list[str] = []
 
     for idx, slide in enumerate(payload.slides):
+        safe_slide = _sanitize_slide_for_render(slide)
         if available_images:
             slide_img = available_images[idx % len(available_images)]
             is_fallback_img = False
         else:
-            slide_img = build_fallback_svg_uri(payload.theme, payload.accent_color, slide.slide_number)
+            slide_img = build_fallback_svg_uri(
+                str(safe_payload["theme"]),
+                str(safe_payload["accent_color"]),
+                int(safe_slide["slide_number"]),
+            )
             is_fallback_img = True
 
         crop_pos, zoom_transform = CROP_PRESETS[idx % len(CROP_PRESETS)]
         html = template.render(
-            slide=slide,
-            payload=payload,
+            slide=safe_slide,
+            payload=safe_payload,
             total_slides=total_slides,
             date_str=date_str,
             account_handle=handle,

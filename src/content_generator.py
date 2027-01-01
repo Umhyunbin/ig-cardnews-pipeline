@@ -12,6 +12,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from src.text_utils import clean_caption_text, clean_display_text
 from src.topic_finder import TopicCandidate, extract_domain
 
 logger = logging.getLogger(__name__)
@@ -31,19 +32,19 @@ class SlideContent(BaseModel):
         description="짧은 상단 카테고리/단계 라벨 (예: 오늘의 따뜻한 실화, 01, 마무리)",
     )
     headline: str = Field(
-        description="모바일에서 한눈에 읽히는 핵심 제목 (18~36자 권장, 줄바꿈 필요 시 \\n 사용 가능)"
+        description="모바일에서 한눈에 읽히는 핵심 제목 (18~36자 권장, \\n이나 /n 없는 자연스러운 평문)"
     )
     subheadline: str = Field(
         default="",
-        description="표지/CTA 보조 문장 (1~2문장 이내)",
+        description="표지/CTA 보조 문장 (1~2문장 이내, 평문)",
     )
     body_lines: list[str] = Field(
         default_factory=list,
-        description="본문 문단 또는 핵심 줄 목록 (본문 슬라이드당 2~3줄, 각 줄은 50자 이내 권장)",
+        description="본문 문단 또는 핵심 줄 목록 (본문 슬라이드당 2~3줄, 각 줄은 50자 이내 평문)",
     )
     highlight_quote: str = Field(
         default="",
-        description="강조 박스 문구 (선택, 한 문장 이내)",
+        description="강조 박스 문구 (선택, 한 문장 이내 평문)",
     )
     emoji: str = Field(
         default="",
@@ -51,14 +52,27 @@ class SlideContent(BaseModel):
     )
     footer_note: str = Field(
         default="",
-        description="하단 작은 출처/부연 메모 (선택)",
+        description="하단 작은 출처/부연 메모 (선택, 평문)",
     )
+
+    @field_validator("badge", "headline", "subheadline", "highlight_quote", "footer_note", mode="before")
+    @classmethod
+    def sanitize_text_fields(cls, v: object) -> str:
+        return clean_display_text("" if v is None else str(v))
+
+    @field_validator("body_lines", mode="before")
+    @classmethod
+    def sanitize_body_lines(cls, v: object) -> list[str]:
+        if not isinstance(v, list):
+            return []
+        cleaned = [clean_display_text(str(item)) for item in v if item is not None]
+        return [line for line in cleaned if line]
 
 
 class CardNewsPayload(BaseModel):
     """Gemini가 Structured Output으로 반환하는 전체 카드뉴스 JSON 스키마."""
 
-    topic_title: str = Field(description="카드뉴스 대표 한글 제목 (15~32자)")
+    topic_title: str = Field(description="카드뉴스 대표 한글 제목 (15~32자, 평문)")
     source_name: str = Field(description="원문 매체/기관명")
     source_url: str = Field(description="원문 기사 URL")
     original_title: str = Field(default="", description="원문 기사 제목")
@@ -79,12 +93,22 @@ class CardNewsPayload(BaseModel):
         description="#으로 시작하는 한글·영문 해시태그 목록 (공백 없이)",
     )
 
+    @field_validator("topic_title", "source_name", "original_title", "category_tag", mode="before")
+    @classmethod
+    def sanitize_meta_text(cls, v: object) -> str:
+        return clean_display_text("" if v is None else str(v))
+
+    @field_validator("caption", mode="before")
+    @classmethod
+    def sanitize_caption(cls, v: object) -> str:
+        return clean_caption_text("" if v is None else str(v))
+
     @field_validator("hashtags")
     @classmethod
     def normalize_hashtags(cls, tags: list[str]) -> list[str]:
         cleaned: list[str] = []
         for tag in tags:
-            t = tag.strip().replace(" ", "")
+            t = clean_display_text(tag).replace(" ", "")
             if not t:
                 continue
             if not t.startswith("#"):
@@ -113,9 +137,10 @@ class CardNewsPayload(BaseModel):
     def full_caption(self) -> str:
         """인스타그램 업로드용 캡션 + 해시태그 문자열을 합칩니다."""
         tags_line = " ".join(self.hashtags)
-        if tags_line and tags_line not in self.caption:
-            return f"{self.caption.strip()}\n\n{tags_line}"
-        return self.caption.strip()
+        base = clean_caption_text(self.caption)
+        if tags_line and tags_line not in base:
+            return f"{base}\n\n{tags_line}"
+        return base
 
 
 SYSTEM_INSTRUCTION = """당신은 일상에 지친 사람들에게 따뜻하고 무해한 실화 소식을 전하는 인스타그램 카드뉴스 에디터입니다.
@@ -126,9 +151,10 @@ SYSTEM_INSTRUCTION = """당신은 일상에 지친 사람들에게 따뜻하고 
    - 1번 슬라이드: `cover` (시선을 끄는 따뜻하고 담백한 제목 + 짧은 부제)
    - 2~(N-1)번 슬라이드: `body` (핵심 사건을 차근차근 들려주는 4~5장, 이미지가 함께 배치되므로 각 장 본문은 2~3줄로 간결하게)
    - 마지막 N번 슬라이드: `cta` (마음이 편안해지는 한 줄 여운 + 저장·공유·팔로우 유도)
-3. 가독성: 1080x1350 모바일 화면에서 이미지와 함께 편안하게 읽히도록 한 문장을 짧게 끊고, 잔잔하고 다정한 한국어 존댓말(~요, ~습니다)을 사용하세요.
-4. 출처 표기: `source_name`과 `source_url`을 정확히 유지하고, 캡션 끝에도 출처를 자연스럽게 밝혀 주세요.
-5. 해시태그: `#`으로 시작하는 관련 해시태그 6~10개를 공백 없이 생성하세요.
+3. 절대 금지 서식: 표지 제목, 본문, 배지, 강조 문구, CTA 문구 안에 `\\n`, `/n`, `\\t`, 마크다운(`**`, `__`, 백틱), HTML 태그를 절대 넣지 말고 사람이 그대로 읽는 자연스러운 평문으로만 작성하세요.
+4. 가독성: 1080x1350 모바일 화면에서 이미지와 함께 편안하게 읽히도록 한 문장을 짧게 끊고, 잔잔하고 다정한 한국어 존댓말(~요, ~습니다)을 사용하세요.
+5. 출처 표기: `source_name`과 `source_url`을 정확히 유지하고, 캡션 끝에도 출처를 자연스럽게 밝혀 주세요.
+6. 해시태그: `#`으로 시작하는 관련 해시태그 6~10개를 공백 없이 생성하세요.
 """
 
 
@@ -169,6 +195,9 @@ def generate_card_news(
 - 기사 요약/스니펫:
 {topic.summary or "(요약 없음 - 제목과 출처만으로 담백하게 작성하고 불확실한 세부는 생략)"}
 
+주의:
+- 표지 제목, 본문, 배지, CTA 문구에 `\\n`, `/n`, `\\t`, `**`, HTML 태그를 절대 넣지 말고 자연스러운 평문으로만 작성하세요.
+
 요구 설정:
 - theme: "{resolved_theme}"
 - accent_color: "{resolved_accent}"
@@ -202,10 +231,10 @@ def generate_card_news(
             # 테마·포인트 컬러·원문 출처 메타는 실제 수집값으로 고정
             payload.theme = resolved_theme  # type: ignore[assignment]
             payload.accent_color = resolved_accent
-            payload.source_name = topic.source_name
+            payload.source_name = clean_display_text(topic.source_name)
             payload.source_url = topic.url
-            payload.original_title = topic.title
-            payload.published_date = topic.published_at[:10] if topic.published_at else ""
+            payload.original_title = clean_display_text(topic.title)
+            payload.published_date = clean_display_text(topic.published_at[:10] if topic.published_at else "")
             payload.source_domain = extract_domain(topic.url)
             logger.info(
                 "카드뉴스 생성 완료: '%s' (%d장)",
@@ -220,3 +249,13 @@ def generate_card_news(
                 time.sleep(2 * attempt)
 
     raise RuntimeError(f"Gemini 카드뉴스 생성에 실패했습니다: {last_error}") from last_error
+
+
+__all__ = [
+    "CardNewsPayload",
+    "DEFAULT_GEMINI_MODEL",
+    "SlideContent",
+    "clean_caption_text",
+    "clean_display_text",
+    "generate_card_news",
+]

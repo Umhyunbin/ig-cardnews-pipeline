@@ -36,9 +36,13 @@ jobs:
       contents: write
 
     env:
+      GIT_DEFAULT_HASH: sha256
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       IG_USER_ID: ${{ secrets.IG_USER_ID }}
       IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      # 선택적 무료 스톡 API 키 (없어도 기사 og:image + 내장 SVG fallback으로 정상 동작)
+      UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       # Secrets/Variables에 직접 지정한 값이 있으면 우선 사용하고, 없으면 다음 스텝에서 자동 계산
       OVERRIDE_PAGES_URL: ${{ secrets.GITHUB_PAGES_BASE_URL || vars.GITHUB_PAGES_BASE_URL }}
       IG_HANDLE: ${{ vars.IG_HANDLE || vars.IG_ACCOUNT_HANDLE || '@warm.daily.news' }}
@@ -50,7 +54,6 @@ jobs:
       TIMEZONE: Asia/Seoul
       PAGES_POLL_TIMEOUT_SECONDS: "120"
       PAGES_POLL_INTERVAL_SECONDS: "5"
-      GIT_DEFAULT_HASH: sha256
 
     steps:
       - name: Checkout repository
@@ -109,7 +112,7 @@ jobs:
         run: |
           echo "date=$(TZ=Asia/Seoul date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
-      # [1단계] RSS 선정 -> Gemini JSON 생성 -> 1080x1350 JPEG 렌더링 (docs/posts/YYYY-MM-DD/)
+      # [1단계] RSS 최신순 선정·이미지 추출 -> Gemini JSON -> 이미지+설명 JPEG 렌더링 (docs/posts/YYYY-MM-DD/)
       - name: Phase 1 - Generate card news images and metadata
         run: python -m src.main --phase generate --date "${{ steps.target-date.outputs.date }}"
 

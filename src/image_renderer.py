@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import logging
 import os
+import struct
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote
@@ -27,6 +28,9 @@ SLIDE_WIDTH = 1080
 SLIDE_HEIGHT = 1350
 MIN_IMAGE_BYTES = 6 * 1024  # 6KB 미만(트래킹 픽셀/아이콘) 제외
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8MB 초과 대용량 제외
+MIN_IMAGE_WIDTH = 320
+MIN_IMAGE_HEIGHT = 200
+MAX_ASPECT_RATIO = 3.2
 
 IMAGE_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -90,6 +94,68 @@ def _infer_mime_type(url: str, header_type: str, data: bytes) -> str:
     return "image/jpeg"
 
 
+
+def get_image_dimensions(data: bytes) -> tuple[int, int] | None:
+    """PNG/GIF/JPEG/WebP 바이트 헤더에서 (width, height)를 추출합니다."""
+    if len(data) < 24:
+        return None
+    # PNG
+    if data.startswith(b"\x89PNG\r\n\x1a\n") and data[12:16] == b"IHDR":
+        return struct.unpack(">II", data[16:24])
+    # GIF
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return struct.unpack("<HH", data[6:10])
+    # WebP
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        chunk = data[12:16]
+        if chunk == b"VP8X" and len(data) >= 30:
+            w = 1 + int.from_bytes(data[24:27], "little")
+            h = 1 + int.from_bytes(data[27:30], "little")
+            return (w, h)
+        if chunk == b"VP8L" and len(data) >= 25:
+            bits = int.from_bytes(data[21:25], "little")
+            return ((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
+        if chunk == b"VP8 " and len(data) >= 30:
+            w, h = struct.unpack("<HH", data[26:30])
+            return (w & 0x3FFF, h & 0x3FFF)
+    # JPEG (SOF 마커 스캔)
+    if data.startswith(b"\xff\xd8"):
+        idx = 2
+        length = len(data)
+        while idx < length - 9:
+            if data[idx] != 0xFF:
+                idx += 1
+                continue
+            marker = data[idx + 1]
+            if marker in (0xD8, 0xD9, 0x01) or 0xD0 <= marker <= 0xD7:
+                idx += 2
+                continue
+            if idx + 4 > length:
+                break
+            seg_len = struct.unpack(">H", data[idx + 2 : idx + 4])[0]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                if idx + 9 <= length:
+                    h, w = struct.unpack(">HH", data[idx + 5 : idx + 9])
+                    return (w, h)
+            idx += 2 + seg_len
+    return None
+
+
+def _is_valid_image_dimensions(data: bytes, url: str) -> bool:
+    dims = get_image_dimensions(data)
+    if dims is None:
+        return True  # 헤더 파싱 불가 포맷은 바이트/MIME 검증으로 통과
+    w, h = dims
+    if w < MIN_IMAGE_WIDTH or h < MIN_IMAGE_HEIGHT:
+        logger.info("이미지 해상도 미달 제외 (%dx%d): %s", w, h, url)
+        return False
+    ratio = max(w / h, h / w)
+    if ratio > MAX_ASPECT_RATIO:
+        logger.info("이미지 극단적 비율 제외 (%dx%d, ratio=%.2f): %s", w, h, ratio, url)
+        return False
+    return True
+
+
 def download_image_as_data_uri(url: str, timeout: int = 10) -> str | None:
     """외부 이미지를 안전하게 내려받아 base64 data URI로 변환합니다 (실패 시 None)."""
     if not url or not url.lower().startswith(("http://", "https://")):
@@ -127,6 +193,9 @@ def download_image_as_data_uri(url: str, timeout: int = 10) -> str | None:
         header_type = resp.headers.get("Content-Type", "")
         if header_type and not header_type.lower().startswith("image/") and "octet-stream" not in header_type.lower():
             logger.debug("비이미지 Content-Type(%s) 건너뜀: %s", header_type, url)
+            return None
+
+        if not _is_valid_image_dimensions(data, url):
             return None
 
         mime = _infer_mime_type(url, header_type, data)
@@ -253,6 +322,32 @@ def build_fallback_svg_uri(theme: str, accent_color: str, slide_number: int) -> 
 
 
 
+
+def build_cta_svg_uri(theme: str, accent_color: str) -> str:
+    """마지막 CTA/출처 슬라이드 전용 미니멀 배경 SVG (본문 이미지 풀과 완전 분리)."""
+    is_light = theme == "light"
+    bg_a = "#EFF6FF" if is_light else "#0F172A"
+    bg_b = "#DBEAFE" if is_light else "#1E293B"
+    ring = "#2563EB" if is_light else "#60A5FA"
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 320" width="1080" height="320">
+      <defs>
+        <linearGradient id="cg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="{bg_a}"/>
+          <stop offset="100%" stop-color="{bg_b}"/>
+        </linearGradient>
+        <radialGradient id="cr" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="{accent_color}" stop-opacity="0.30"/>
+          <stop offset="100%" stop-color="{accent_color}" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="1080" height="320" fill="url(#cg)"/>
+      <circle cx="540" cy="160" r="220" fill="url(#cr)"/>
+      <circle cx="540" cy="160" r="95" fill="none" stroke="{ring}" stroke-opacity="0.24" stroke-width="2"/>
+      <circle cx="540" cy="160" r="150" fill="none" stroke="{ring}" stroke-opacity="0.14" stroke-width="1.5"/>
+    </svg>"""
+    return f"data:image/svg+xml;charset=utf-8,{quote(svg)}"
+
+
 def _sanitize_slide_for_render(slide: object) -> dict[str, object]:
     """템플릿 렌더링 직전 모든 슬라이드 텍스트에서 \n, /n, 마크다운 등을 한 번 더 제거합니다."""
     body_raw = getattr(slide, "body_lines", None) or []
@@ -314,20 +409,53 @@ def render_slides_html(
     available_images = list(image_data_uris or [])
     rendered_pages: list[str] = []
 
+    hero_image = available_images[0] if available_images else None
+    body_pool = available_images[1:] if len(available_images) >= 2 else []
+    body_cursor = 0
+
     for idx, slide in enumerate(payload.slides):
         safe_slide = _sanitize_slide_for_render(slide)
-        if available_images:
-            slide_img = available_images[idx % len(available_images)]
-            is_fallback_img = False
-        else:
-            slide_img = build_fallback_svg_uri(
-                str(safe_payload["theme"]),
-                str(safe_payload["accent_color"]),
-                int(safe_slide["slide_number"]),
-            )
-            is_fallback_img = True
+        layout = str(safe_slide["layout_type"])
+        slide_no = int(safe_slide["slide_number"])
+        theme_str = str(safe_payload["theme"])
+        accent_str = str(safe_payload["accent_color"])
 
-        crop_pos, zoom_transform = CROP_PRESETS[idx % len(CROP_PRESETS)]
+        if layout == "cover":
+            if hero_image:
+                slide_img = hero_image
+                is_fallback_img = False
+                mapping_label = "hero_image (표지 대표)"
+            else:
+                slide_img = build_fallback_svg_uri(theme_str, accent_str, slide_no)
+                is_fallback_img = True
+                mapping_label = "svg_fallback (표지)"
+            crop_pos, zoom_transform = CROP_PRESETS[0]
+        elif layout == "cta":
+            # 마지막 장(CTA/출처)은 본문 이미지 풀과 완전히 분리된 전용 미니멀 배경 사용
+            slide_img = build_cta_svg_uri(theme_str, accent_str)
+            is_fallback_img = True
+            crop_pos, zoom_transform = ("center center", "scale(1.0)")
+            mapping_label = "cta_dedicated_svg (출처 슬라이드 전용)"
+        else:
+            # 본문 슬라이드: 검증된 본문 사진 우선 -> 부족 시 대표 사진의 다른 크롭/줌 프리셋 사용
+            if body_cursor < len(body_pool):
+                slide_img = body_pool[body_cursor]
+                is_fallback_img = False
+                mapping_label = f"body_image[{body_cursor}]"
+                crop_pos, zoom_transform = CROP_PRESETS[1 + (body_cursor % (len(CROP_PRESETS) - 1))]
+            elif hero_image:
+                slide_img = hero_image
+                is_fallback_img = False
+                mapping_label = f"hero_image_recrop[{body_cursor}]"
+                crop_pos, zoom_transform = CROP_PRESETS[1 + (body_cursor % (len(CROP_PRESETS) - 1))]
+            else:
+                slide_img = build_fallback_svg_uri(theme_str, accent_str, slide_no)
+                is_fallback_img = True
+                mapping_label = f"svg_fallback (본문 {body_cursor + 1})"
+                crop_pos, zoom_transform = CROP_PRESETS[0]
+            body_cursor += 1
+
+        logger.info("[이미지 매핑] 슬라이드 %d (%s) -> %s", slide_no, layout, mapping_label)
         html = template.render(
             slide=safe_slide,
             payload=safe_payload,

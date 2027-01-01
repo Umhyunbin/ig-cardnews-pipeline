@@ -1,8 +1,13 @@
 """Jinja2 HTML 렌더링 및 Playwright Chromium 기반 1080x1350 JPEG 캡처 모듈.
 
-슬라이드 내용별 다단계 무료($0) 이미지 매칭:
-  - 표지(Slide 1): 기사 대표 이미지 -> Wikimedia Commons -> (선택)Unsplash/Pexels -> Pollinations.ai -> SVG fallback
-  - 본문(Slide 2~N-1): 기사 본문 고유 사진 -> (선택)Unsplash/Pexels -> Wikimedia Commons -> Pollinations.ai -> hero recrop -> SVG fallback
+Story-Cohesive(전체 이야기 중심) 무료($0) 이미지 매칭 우선순위:
+  - 표지(Slide 1): article_og -> anchor 토큰 검증된 Wikimedia/Unsplash/Pexels -> Pollinations.ai(anchor+style) -> SVG fallback
+  - 본문(Slide 2~N-1):
+      1) article_body (같은 사건의 실제 본문 고유 사진)
+      2) hero_recrop (표지 대표 사진의 슬라이드별 구도·확대 변형 — 무관한 외부 사진 유입 방지 기본 2순위)
+      3) (hero가 없거나 IMAGE_ALLOW_EXTERNAL_MATCH=true일 때) anchor 토큰 검증된 외부 사진 검색
+      4) Pollinations.ai (story_anchor_subject + story_visual_style 기반)
+      5) 내장 SVG fallback
   - 마지막 장(CTA/출처): 본문 이미지 풀과 분리된 전용 미니멀 SVG 배경 + .source-card
 """
 
@@ -11,6 +16,7 @@ from __future__ import annotations
 import base64
 import logging
 import os
+import re
 import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -56,15 +62,51 @@ WIKIMEDIA_BLOCK_WORDS: tuple[str, ...] = (
     "banner",
 )
 
+ANCHOR_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "the", "and", "for", "with", "from", "that", "this", "into", "over", "near",
+        "warm", "cute", "happy", "good", "news", "story", "day", "photo", "image",
+        "scene", "people", "life", "love", "heartwarming", "inspiring", "today",
+    }
+)
+
 CROP_PRESETS: tuple[tuple[str, str], ...] = (
     ("center center", "scale(1.02)"),
-    ("center 28%", "scale(1.08)"),
-    ("30% center", "scale(1.12)"),
-    ("72% center", "scale(1.10)"),
-    ("center 72%", "scale(1.08)"),
-    ("42% 38%", "scale(1.06)"),
+    ("center 28%", "scale(1.09)"),
+    ("28% center", "scale(1.13)"),
+    ("74% center", "scale(1.11)"),
+    ("center 74%", "scale(1.09)"),
+    ("42% 38%", "scale(1.15)"),
     ("center center", "scale(1.04)"),
 )
+
+
+def _str_to_bool(value: str | None, default: bool = False) -> bool:
+    if value is None:
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "y", "on")
+
+
+def extract_anchor_tokens(story_anchor_subject: str) -> list[str]:
+    """전체 스토리 앵커 문구에서 불용어를 제외한 핵심 영문 토큰 목록을 추출합니다."""
+    cleaned = clean_display_text(story_anchor_subject).lower()
+    raw_tokens = re.findall(r"[a-z]{3,}", cleaned)
+    tokens: list[str] = []
+    for tok in raw_tokens:
+        if tok in ANCHOR_STOPWORDS or tok in tokens:
+            continue
+        tokens.append(tok)
+    return tokens
+
+
+def matches_anchor_tokens(candidate_text: str, anchor_tokens: list[str]) -> bool:
+    """후보 이미지 파일명/제목/alt에 story_anchor_subject 핵심 토큰이 충분히 포함됐는지 검증합니다."""
+    if not anchor_tokens:
+        return True
+    lower = candidate_text.lower()
+    hits = sum(1 for tok in anchor_tokens if tok in lower)
+    required = 1 if len(anchor_tokens) <= 2 else 2
+    return hits >= required
 
 
 def resolve_brand_settings(
@@ -171,7 +213,6 @@ def _is_valid_image_dimensions(data: bytes, url: str) -> bool:
 
 
 def download_image_as_data_uri(url: str, timeout: int = 12) -> str | None:
-    """외부 이미지를 내려받아 크기·MIME·해상도 검증 후 base64 data URI로 변환합니다."""
     if not url or not url.lower().startswith(("http://", "https://")):
         return None
     try:
@@ -185,7 +226,6 @@ def download_image_as_data_uri(url: str, timeout: int = 12) -> str | None:
             stream=True,
         )
         if resp.status_code != 200:
-            logger.debug("이미지 다운로드 실패 (HTTP %s): %s", resp.status_code, url)
             return None
 
         raw_chunks: list[bytes] = []
@@ -217,8 +257,45 @@ def download_image_as_data_uri(url: str, timeout: int = 12) -> str | None:
         return None
 
 
-def search_wikimedia_images(query: str, limit: int = 6) -> list[str]:
-    """무료·무키 Wikimedia Commons API에서 실제 사진을 검색합니다."""
+def filter_wikimedia_candidates(
+    pages: dict[str, Any],
+    anchor_tokens: list[str] | None = None,
+) -> list[str]:
+    """Wikimedia API 응답 pages에서 차단어·해상도·story_anchor_subject 토큰 일치 검증을 통과한 URL만 반환합니다."""
+    tokens = anchor_tokens or []
+    urls: list[str] = []
+    for page_data in pages.values():
+        title = str(page_data.get("title", ""))
+        title_lower = title.lower()
+        if any(bad in title_lower for bad in WIKIMEDIA_BLOCK_WORDS):
+            continue
+        info_list = page_data.get("imageinfo") or []
+        if not info_list:
+            continue
+        info = info_list[0]
+        mime = str(info.get("mime", "")).lower()
+        if mime not in ("image/jpeg", "image/png", "image/webp"):
+            continue
+        w = int(info.get("width", 0) or 0)
+        h = int(info.get("height", 0) or 0)
+        if w < 400 or h < 260 or max(w / h, h / w) > 3.0:
+            continue
+        img_url = str(info.get("thumburl") or info.get("url") or "").strip()
+        if not img_url.startswith("http"):
+            continue
+        # 핵심 토큰 검증: 무관한 사진 유입 원천 차단
+        if tokens and not matches_anchor_tokens(f"{title} {img_url}", tokens):
+            logger.debug("Wikimedia 토큰 불일치 제외 (%s): %s", tokens, title)
+            continue
+        urls.append(img_url)
+    return urls
+
+
+def search_wikimedia_images(
+    query: str,
+    limit: int = 8,
+    anchor_tokens: list[str] | None = None,
+) -> list[str]:
     q = clean_display_text(query)
     if not q:
         return []
@@ -242,36 +319,21 @@ def search_wikimedia_images(query: str, limit: int = 6) -> list[str]:
         if resp.status_code != 200:
             return []
         pages = ((resp.json() or {}).get("query") or {}).get("pages") or {}
-        urls: list[str] = []
-        for page_data in pages.values():
-            title = str(page_data.get("title", "")).lower()
-            if any(bad in title for bad in WIKIMEDIA_BLOCK_WORDS):
-                continue
-            info_list = page_data.get("imageinfo") or []
-            if not info_list:
-                continue
-            info = info_list[0]
-            mime = str(info.get("mime", "")).lower()
-            if mime not in ("image/jpeg", "image/png", "image/webp"):
-                continue
-            w = int(info.get("width", 0) or 0)
-            h = int(info.get("height", 0) or 0)
-            if w < 400 or h < 260 or max(w / h, h / w) > 3.0:
-                continue
-            img_url = str(info.get("thumburl") or info.get("url") or "").strip()
-            if img_url.startswith("http"):
-                urls.append(img_url)
-        return urls
+        return filter_wikimedia_candidates(pages, anchor_tokens=anchor_tokens)
     except requests.RequestException as exc:
         logger.debug("Wikimedia Commons 검색 실패 [%s]: %s", q, exc)
         return []
 
 
-def search_optional_stock_images(query: str, limit: int = 4) -> list[tuple[str, str]]:
-    """선택적 무료 스톡 API 키가 있을 때만 (source_tag, url) 목록을 반환합니다."""
+def search_optional_stock_images(
+    query: str,
+    limit: int = 4,
+    anchor_tokens: list[str] | None = None,
+) -> list[tuple[str, str]]:
     q = clean_display_text(query)
     if not q:
         return []
+    tokens = anchor_tokens or []
     results: list[tuple[str, str]] = []
 
     unsplash_key = os.getenv("UNSPLASH_ACCESS_KEY", "").strip()
@@ -285,6 +347,9 @@ def search_optional_stock_images(query: str, limit: int = 4) -> list[tuple[str, 
             )
             if resp.status_code == 200:
                 for item in resp.json().get("results", []):
+                    desc = f"{item.get('alt_description', '')} {item.get('description', '')}"
+                    if tokens and not matches_anchor_tokens(desc, tokens):
+                        continue
                     u = (item.get("urls") or {}).get("regular")
                     if u:
                         results.append(("unsplash", str(u)))
@@ -302,6 +367,9 @@ def search_optional_stock_images(query: str, limit: int = 4) -> list[tuple[str, 
             )
             if resp.status_code == 200:
                 for item in resp.json().get("photos", []):
+                    desc = str(item.get("alt", ""))
+                    if tokens and not matches_anchor_tokens(desc, tokens):
+                        continue
                     u = (item.get("src") or {}).get("large")
                     if u:
                         results.append(("pexels", str(u)))
@@ -311,12 +379,22 @@ def search_optional_stock_images(query: str, limit: int = 4) -> list[tuple[str, 
     return results
 
 
-def fetch_pollinations_data_uri(prompt: str, seed: int = 1, timeout: int = 18) -> str | None:
-    """무료·무키 Pollinations.ai로 슬라이드 분위기에 맞는 보조 이미지를 생성합니다 (실패 시 None)."""
-    clean_prompt = clean_display_text(prompt)
-    if not clean_prompt:
+def fetch_pollinations_data_uri(
+    anchor_subject: str,
+    visual_style: str,
+    scene_prompt: str,
+    seed: int = 1,
+    timeout: int = 18,
+) -> str | None:
+    parts = [
+        clean_display_text(anchor_subject),
+        clean_display_text(scene_prompt),
+        clean_display_text(visual_style) or "warm natural documentary photography",
+        "consistent subject, natural lighting, no text, no watermark",
+    ]
+    styled = ", ".join(p for p in parts if p)
+    if not styled:
         return None
-    styled = f"{clean_prompt}, warm editorial documentary photography, natural light, no text, no watermark"
     url = (
         f"https://image.pollinations.ai/prompt/{quote(styled)}"
         f"?width=1080&height=720&nologo=true&seed={seed}"
@@ -324,10 +402,7 @@ def fetch_pollinations_data_uri(prompt: str, seed: int = 1, timeout: int = 18) -
     return download_image_as_data_uri(url, timeout=timeout)
 
 
-def _download_first_unique(
-    candidates: list[str],
-    used_urls: set[str],
-) -> tuple[str | None, str | None]:
+def _download_first_unique(candidates: list[str], used_urls: set[str]) -> tuple[str | None, str | None]:
     for url in candidates:
         key = _canonical_url(url)
         if key in used_urls:
@@ -436,6 +511,8 @@ def _sanitize_slide_for_render(slide: object) -> dict[str, Any]:
 def _sanitize_payload_for_render(payload: object) -> dict[str, Any]:
     return {
         "topic_title": clean_display_text(getattr(payload, "topic_title", "")),
+        "story_anchor_subject": clean_display_text(getattr(payload, "story_anchor_subject", "")),
+        "story_visual_style": clean_display_text(getattr(payload, "story_visual_style", "")),
         "source_name": clean_display_text(getattr(payload, "source_name", "")),
         "source_url": str(getattr(payload, "source_url", "") or "").strip(),
         "original_title": clean_display_text(getattr(payload, "original_title", "")),
@@ -452,113 +529,154 @@ def resolve_slide_visuals(
     article_images: list[str],
     *,
     allow_remote_fallback: bool = True,
+    allow_external_match: bool | None = None,
     used_urls: set[str] | None = None,
-) -> list[tuple[str, bool, str, str, str]]:
-    """각 슬라이드별 (image_uri, is_fallback, source_tag, crop_pos, zoom_transform)를 결정합니다."""
+) -> list[tuple[str, bool, str, str, str, str]]:
+    """각 슬라이드별 (image_uri, is_fallback, source_tag, crop_pos, zoom, reason)를 반환합니다."""
     used = used_urls if used_urls is not None else set()
     theme_str = str(getattr(payload, "theme", "dark") or "dark")
     accent_str = str(getattr(payload, "accent_color", "#2563EB") or "#2563EB")
-    fallback_topic_q = clean_display_text(getattr(payload, "category_tag", "") or "warm sunlight nature")
+    anchor_subject = clean_display_text(getattr(payload, "story_anchor_subject", ""))
+    visual_style = clean_display_text(getattr(payload, "story_visual_style", "")) or "warm natural documentary photography"
+    anchor_tokens = extract_anchor_tokens(anchor_subject)
+
+    external_match_enabled = (
+        allow_external_match
+        if allow_external_match is not None
+        else _str_to_bool(os.getenv("IMAGE_ALLOW_EXTERNAL_MATCH"), default=False)
+    )
 
     hero_image: str | None = article_images[0] if article_images else None
     body_pool: list[str] = article_images[1:] if len(article_images) >= 2 else []
     body_cursor = 0
 
-    resolved: list[tuple[str, bool, str, str, str]] = []
+    resolved: list[tuple[str, bool, str, str, str, str]] = []
     for slide in payload.slides:
         layout = str(getattr(slide, "layout_type", "body"))
         slide_no = int(getattr(slide, "slide_number", 1))
-        img_query = clean_display_text(getattr(slide, "image_query", "")) or fallback_topic_q
-        img_prompt = clean_display_text(getattr(slide, "image_prompt", "")) or img_query
+        slide_query = clean_display_text(getattr(slide, "image_query", ""))
+        slide_prompt = clean_display_text(getattr(slide, "image_prompt", ""))
+        search_query = anchor_subject or slide_query
 
         if layout == "cta":
             uri = build_cta_svg_uri(theme_str, accent_str)
-            resolved.append((uri, True, "cta_dedicated_svg", "center center", "scale(1.0)"))
-            logger.info("[이미지 매핑] 슬라이드 %d (cta) -> cta_dedicated_svg", slide_no)
+            reason = "마지막 CTA/출처 슬라이드 전용 미니멀 배경 (본문 이미지 풀과 분리)"
+            resolved.append((uri, True, "cta_dedicated_svg", "center center", "scale(1.0)", reason))
+            logger.info("[이미지 매핑] 슬라이드 %d (cta) -> cta_dedicated_svg | %s", slide_no, reason)
             continue
 
         if layout == "cover":
             if hero_image:
-                resolved.append((hero_image, False, "article_og", CROP_PRESETS[0][0], CROP_PRESETS[0][1]))
-                logger.info("[이미지 매핑] 슬라이드 %d (cover) -> article_og", slide_no)
+                reason = "원문 기사 대표 사진(og:image/첫 본문 사진) 사용"
+                resolved.append((hero_image, False, "article_og", CROP_PRESETS[0][0], CROP_PRESETS[0][1], reason))
+                logger.info("[이미지 매핑] 슬라이드 %d (cover) -> article_og | %s", slide_no, reason)
                 continue
 
-            if allow_remote_fallback:
-                wiki_urls = search_wikimedia_images(img_query)
+            if allow_remote_fallback and search_query:
+                wiki_urls = search_wikimedia_images(search_query, anchor_tokens=anchor_tokens)
                 uri, _ = _download_first_unique(wiki_urls, used)
                 if uri:
                     hero_image = uri
-                    resolved.append((uri, False, "wikimedia", CROP_PRESETS[0][0], CROP_PRESETS[0][1]))
-                    logger.info("[이미지 매핑] 슬라이드 %d (cover) -> wikimedia (%s)", slide_no, img_query)
+                    reason = f"story_anchor_subject('{search_query}') 토큰 검증 통과 Wikimedia 사진"
+                    resolved.append((uri, False, "wikimedia", CROP_PRESETS[0][0], CROP_PRESETS[0][1], reason))
+                    logger.info("[이미지 매핑] 슬라이드 %d (cover) -> wikimedia | %s", slide_no, reason)
                     continue
 
-                for stag, surl in search_optional_stock_images(img_query):
+                picked_stock = False
+                for stag, surl in search_optional_stock_images(search_query, anchor_tokens=anchor_tokens):
                     u_uri, _ = _download_first_unique([surl], used)
                     if u_uri:
                         hero_image = u_uri
-                        resolved.append((u_uri, False, stag, CROP_PRESETS[0][0], CROP_PRESETS[0][1]))
-                        logger.info("[이미지 매핑] 슬라이드 %d (cover) -> %s (%s)", slide_no, stag, img_query)
+                        reason = f"story_anchor_subject('{search_query}') 토큰 검증 통과 {stag} 사진"
+                        resolved.append((u_uri, False, stag, CROP_PRESETS[0][0], CROP_PRESETS[0][1], reason))
+                        logger.info("[이미지 매핑] 슬라이드 %d (cover) -> %s | %s", slide_no, stag, reason)
+                        picked_stock = True
                         break
-                else:
-                    p_uri = fetch_pollinations_data_uri(img_prompt, seed=slide_no)
-                    if p_uri:
-                        hero_image = p_uri
-                        resolved.append((p_uri, False, "pollinations", CROP_PRESETS[0][0], CROP_PRESETS[0][1]))
-                        logger.info("[이미지 매핑] 슬라이드 %d (cover) -> pollinations", slide_no)
-                        continue
-                if hero_image and len(resolved) == slide_no:
+                if picked_stock:
+                    continue
+
+                p_uri = fetch_pollinations_data_uri(anchor_subject, visual_style, slide_prompt, seed=slide_no)
+                if p_uri:
+                    hero_image = p_uri
+                    reason = f"원문 사진 부재로 앵커('{anchor_subject}')+스타일 기반 Pollinations.ai 생성"
+                    resolved.append((p_uri, False, "pollinations", CROP_PRESETS[0][0], CROP_PRESETS[0][1], reason))
+                    logger.info("[이미지 매핑] 슬라이드 %d (cover) -> pollinations | %s", slide_no, reason)
                     continue
 
             uri = build_fallback_svg_uri(theme_str, accent_str, slide_no)
-            resolved.append((uri, True, "svg_fallback", "center center", "scale(1.0)"))
-            logger.info("[이미지 매핑] 슬라이드 %d (cover) -> svg_fallback", slide_no)
+            reason = "검증 가능한 표지 사진 확보 실패로 내장 SVG 배경 사용"
+            resolved.append((uri, True, "svg_fallback", "center center", "scale(1.0)", reason))
+            logger.info("[이미지 매핑] 슬라이드 %d (cover) -> svg_fallback | %s", slide_no, reason)
             continue
 
         # 본문 슬라이드 (Slide 2 ~ N-1)
         crop_pos, zoom = CROP_PRESETS[1 + (body_cursor % (len(CROP_PRESETS) - 1))]
+
+        # 1순위: 원문 기사 내부 고유 사진
         if body_cursor < len(body_pool):
             uri = body_pool[body_cursor]
-            resolved.append((uri, False, "article_body", crop_pos, zoom))
-            logger.info("[이미지 매핑] 슬라이드 %d (body) -> article_body[%d]", slide_no, body_cursor)
+            reason = f"원문 기사 본문 고유 사진[{body_cursor}] 사용 (동일 사건 실제 사진)"
+            resolved.append((uri, False, "article_body", crop_pos, zoom, reason))
+            logger.info("[이미지 매핑] 슬라이드 %d (body) -> article_body[%d] | %s", slide_no, body_cursor, reason)
             body_cursor += 1
             continue
 
-        if allow_remote_fallback:
+        # 2순위 (기본 승격): 표지 대표 사진의 스토리별 구도·확대 변형 (무관한 외부 사진 유입 방지!)
+        if hero_image and not external_match_enabled:
+            reason = f"스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop={crop_pos}, {zoom}) 적용"
+            resolved.append((hero_image, False, "hero_recrop", crop_pos, zoom, reason))
+            logger.info("[이미지 매핑] 슬라이드 %d (body) -> hero_recrop[%d] | %s", slide_no, body_cursor, reason)
+            body_cursor += 1
+            continue
+
+        # 3순위: hero가 없거나 IMAGE_ALLOW_EXTERNAL_MATCH=true일 때만 토큰 검증된 외부 검색
+        if allow_remote_fallback and search_query:
             matched = False
-            for stag, surl in search_optional_stock_images(img_query):
+            for stag, surl in search_optional_stock_images(search_query, anchor_tokens=anchor_tokens):
                 u_uri, _ = _download_first_unique([surl], used)
                 if u_uri:
-                    resolved.append((u_uri, False, stag, crop_pos, zoom))
-                    logger.info("[이미지 매핑] 슬라이드 %d (body) -> %s (%s)", slide_no, stag, img_query)
+                    reason = f"story_anchor_subject('{search_query}') 토큰 검증 통과 {stag} 사진"
+                    resolved.append((u_uri, False, stag, crop_pos, zoom, reason))
+                    logger.info("[이미지 매핑] 슬라이드 %d (body) -> %s | %s", slide_no, stag, reason)
                     matched = True
                     break
 
             if not matched:
-                wiki_urls = search_wikimedia_images(img_query)
+                wiki_urls = search_wikimedia_images(search_query, anchor_tokens=anchor_tokens)
                 w_uri, _ = _download_first_unique(wiki_urls, used)
                 if w_uri:
-                    resolved.append((w_uri, False, "wikimedia", crop_pos, zoom))
-                    logger.info("[이미지 매핑] 슬라이드 %d (body) -> wikimedia (%s)", slide_no, img_query)
-                    matched = True
-
-            if not matched:
-                p_uri = fetch_pollinations_data_uri(img_prompt, seed=100 + slide_no)
-                if p_uri:
-                    resolved.append((p_uri, False, "pollinations", crop_pos, zoom))
-                    logger.info("[이미지 매핑] 슬라이드 %d (body) -> pollinations", slide_no)
+                    reason = f"story_anchor_subject('{search_query}') 토큰 검증 통과 Wikimedia 사진"
+                    resolved.append((w_uri, False, "wikimedia", crop_pos, zoom, reason))
+                    logger.info("[이미지 매핑] 슬라이드 %d (body) -> wikimedia | %s", slide_no, reason)
                     matched = True
 
             if matched:
                 body_cursor += 1
                 continue
 
+        # 3.5순위: 외부 검색 실패했지만 hero_image가 있다면(IMAGE_ALLOW_EXTERNAL_MATCH=true 케이스) hero_recrop
         if hero_image:
-            resolved.append((hero_image, False, "hero_recrop", crop_pos, zoom))
-            logger.info("[이미지 매핑] 슬라이드 %d (body) -> hero_recrop[%d]", slide_no, body_cursor)
-        else:
-            uri = build_fallback_svg_uri(theme_str, accent_str, slide_no)
-            resolved.append((uri, True, "svg_fallback", "center center", "scale(1.0)"))
-            logger.info("[이미지 매핑] 슬라이드 %d (body) -> svg_fallback", slide_no)
+            reason = f"외부 토큰 매칭 후보 없음 → 표지 대표 사진 구도 변형(crop={crop_pos}, {zoom}) 적용"
+            resolved.append((hero_image, False, "hero_recrop", crop_pos, zoom, reason))
+            logger.info("[이미지 매핑] 슬라이드 %d (body) -> hero_recrop[%d] | %s", slide_no, body_cursor, reason)
+            body_cursor += 1
+            continue
+
+        # 4순위: story_anchor_subject + story_visual_style 기반 Pollinations.ai
+        if allow_remote_fallback and anchor_subject:
+            p_uri = fetch_pollinations_data_uri(anchor_subject, visual_style, slide_prompt, seed=100 + slide_no)
+            if p_uri:
+                reason = f"앵커('{anchor_subject}')+일관 스타일 기반 Pollinations.ai 생성"
+                resolved.append((p_uri, False, "pollinations", crop_pos, zoom, reason))
+                logger.info("[이미지 매핑] 슬라이드 %d (body) -> pollinations | %s", slide_no, reason)
+                body_cursor += 1
+                continue
+
+        # 5순위: 최후 내장 SVG fallback
+        uri = build_fallback_svg_uri(theme_str, accent_str, slide_no)
+        reason = "적합한 이미지 확보 실패로 내장 SVG 배경 사용"
+        resolved.append((uri, True, "svg_fallback", "center center", "scale(1.0)", reason))
+        logger.info("[이미지 매핑] 슬라이드 %d (body) -> svg_fallback | %s", slide_no, reason)
         body_cursor += 1
 
     return resolved
@@ -570,7 +688,7 @@ def render_slides_html(
     *,
     date_str: str,
     image_data_uris: list[str] | None = None,
-    resolved_visuals: list[tuple[str, bool, str, str, str]] | None = None,
+    resolved_visuals: list[tuple[str, bool, str, str, str, str]] | None = None,
     account_handle: str | None = None,
     channel_name: str | None = None,
 ) -> list[str]:
@@ -598,7 +716,7 @@ def render_slides_html(
     rendered_pages: list[str] = []
     for idx, slide in enumerate(payload.slides):
         safe_slide = _sanitize_slide_for_render(slide)
-        slide_img, is_fallback_img, source_tag, crop_pos, zoom_transform = visuals[idx]
+        slide_img, is_fallback_img, source_tag, crop_pos, zoom_transform, _reason = visuals[idx]
         html = template.render(
             slide=safe_slide,
             payload=safe_payload,
@@ -630,7 +748,6 @@ def render_card_images_with_sources(
     channel_name: str | None = None,
     jpeg_quality: int = 92,
 ) -> tuple[list[Path], list[dict[str, Any]]]:
-    """각 슬라이드를 1080x1350 JPEG로 캡처하고 (저장 경로 목록, 슬라이드별 이미지 출처 로그)를 반환합니다."""
     from playwright.sync_api import sync_playwright
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -690,6 +807,7 @@ def render_card_images_with_sources(
                         "slide_number": idx,
                         "file": image_path.name,
                         "image_source": vis[2],
+                        "image_reason": vis[5],
                         "is_fallback": vis[1],
                     }
                 )

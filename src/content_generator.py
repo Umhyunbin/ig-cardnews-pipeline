@@ -1,4 +1,4 @@
-"""google-genai SDK(gemini-2.5-flash) 기반 카드뉴스 콘텐츠 Structured Output 생성 모듈."""
+"""google-genai SDK(gemini-3.5-flash-lite) 기반 카드뉴스 콘텐츠 Structured Output 생성 모듈."""
 
 from __future__ import annotations
 
@@ -146,7 +146,7 @@ def generate_card_news(
     if not resolved_key:
         raise ValueError("GEMINI_API_KEY 환경변수가 설정되지 않았습니다.")
 
-    resolved_model = (model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")).strip()
+    resolved_model = (model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
     resolved_theme = (theme or os.getenv("CARD_THEME", "dark")).strip().lower()
     if resolved_theme not in ("dark", "light"):
         resolved_theme = "dark"

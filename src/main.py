@@ -1,7 +1,7 @@
 """인스타그램 카드뉴스 자동 생성·업로드 파이프라인 메인 오케스트레이터.
 
 실행 단계(--phase):
-  - generate: RSS 주제 선정 -> Gemini 카드뉴스 생성 -> 이미지+설명 JPEG 렌더링 -> meta.json 저장
+  - generate: RSS 주제 선정 -> Gemini 2단계(초안+윤문) -> 슬라이드별 무료 이미지 매칭·렌더링 -> meta.json 저장
   - publish : meta.json 로드 -> GitHub Pages HTTP 200 폴링(최대 2분) -> IG Carousel 발행 -> history.json 갱신
   - all     : 로컬 통합 실행 (DRY_RUN=true면 generate까지만 수행하고 업로드·이력 갱신 생략)
 """
@@ -19,9 +19,10 @@ from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
-from src.content_generator import CardNewsPayload, generate_card_news
+from src.content_generator import CardNewsPayload, generate_card_news_with_status
 from src.ig_publisher import InstagramPublisher, wait_for_pages_urls
-from src.image_renderer import render_card_images
+from src.image_renderer import render_card_images_with_sources
+from src.quality_checker import run_quality_check
 from src.topic_finder import extract_domain, load_history, select_best_topic
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -63,19 +64,19 @@ def _append_history(entry: dict[str, Any]) -> None:
 
 
 def run_generate(date_str: str, tz_name: str) -> Path:
-    """1단계: RSS 선정(최신순+이미지 추출) -> Gemini 생성 -> 이미지+설명 렌더링 -> meta.json 저장."""
+    """1단계: RSS 선정 -> 2단계(초안+윤문) -> 슬라이드별 무료 이미지 매칭·렌더링 -> meta.json 저장."""
     output_dir = DOCS_POSTS_DIR / date_str
     output_dir.mkdir(parents=True, exist_ok=True)
 
     topic = select_best_topic(history_path=HISTORY_PATH, exclude_days=30, tz_name=tz_name)
-    payload = generate_card_news(topic)
+    payload, polished = generate_card_news_with_status(topic)
 
     # 마지막 CTA 출처 카드용 메타데이터 보강
     payload.original_title = payload.original_title or topic.title
     payload.published_date = payload.published_date or (topic.published_at[:10] if topic.published_at else date_str)
     payload.source_domain = payload.source_domain or extract_domain(topic.url)
 
-    slide_paths = render_card_images(
+    slide_paths, slide_image_sources = render_card_images_with_sources(
         payload=payload,
         output_dir=output_dir,
         template_path=TEMPLATE_PATH,
@@ -86,17 +87,33 @@ def run_generate(date_str: str, tz_name: str) -> Path:
     meta: dict[str, Any] = {
         "date": date_str,
         "generated_at": datetime.now(ZoneInfo(tz_name)).isoformat(),
+        "polished": polished,
         "topic": topic.to_dict(),
         "payload": payload.model_dump(),
         "caption_with_hashtags": payload.full_caption(),
         "slide_files": [p.name for p in slide_paths],
+        "slide_image_sources": slide_image_sources,
     }
     meta_path = output_dir / "meta.json"
     meta_path.write_text(
         json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    logger.info("생성 단계 완료: %s (%d장)", output_dir, len(slide_paths))
+
+    qa_report = run_quality_check(output_dir=output_dir, meta=meta, tz_name=tz_name)
+    meta["qa_status"] = qa_report.status
+    meta_path.write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    logger.info(
+        "생성 단계 완료: %s (%d장 | polished=%s | QA=%s)",
+        output_dir,
+        len(slide_paths),
+        polished,
+        qa_report.status,
+    )
     return meta_path
 
 
@@ -109,7 +126,17 @@ def run_publish(date_str: str, tz_name: str) -> dict[str, Any]:
             "먼저 `--phase generate`를 실행해 주세요."
         )
 
+    output_dir = meta_path.parent
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    qa_report = run_quality_check(output_dir=output_dir, meta=meta, tz_name=tz_name)
+    if qa_report.status == "FAIL":
+        raise RuntimeError(
+            f"최종 QA 품질 검증 실패(FAIL={qa_report.fail_count}, WARN={qa_report.warn_count})로 "
+            f"인스타그램 발행을 중단합니다. 상세 내역: {output_dir / 'qa_report.json'}"
+        )
+    if qa_report.status == "WARN":
+        logger.warning("QA 경고가 %d건 있으나 발행은 정상 진행합니다.", qa_report.warn_count)
+
     payload = CardNewsPayload.model_validate(meta["payload"])
     slide_files: list[str] = meta.get("slide_files", [])
     if not slide_files:
@@ -146,6 +173,7 @@ def run_publish(date_str: str, tz_name: str) -> dict[str, Any]:
             "source_name": payload.source_name,
             "source_url": payload.source_url,
             "slide_count": len(slide_files),
+            "polished": meta.get("polished", False),
             "ig_media_id": publish_result.get("id", ""),
             "ig_permalink": publish_result.get("permalink", ""),
         }
@@ -198,7 +226,6 @@ def main() -> None:
         logger.info("발행 결과: %s", result)
         return
 
-    # phase == "all"
     meta_path = run_generate(date_str=date_str, tz_name=tz_name)
     if dry_run:
         logger.info(

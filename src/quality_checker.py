@@ -233,11 +233,13 @@ def _check_images(
             if img_source == "svg_fallback":
                 non_cta_svg_fallback += 1
 
+        img_reason = str(src_meta.get("image_reason", ""))
         stat: dict[str, Any] = {
             "slide_number": idx,
             "layout": layout,
             "file": filename,
             "image_source": img_source,
+            "image_reason": img_reason,
             "exists": img_path.exists(),
             "size_bytes": 0,
             "dimensions": "",
@@ -271,7 +273,7 @@ def _check_images(
                         QAIssue("FAIL", "image_dims", idx, f"해상도 불일치: {w}x{h} (필수: {EXPECTED_WIDTH}x{EXPECTED_HEIGHT})")
                     )
 
-        if layout == "body":
+        if layout == "body" and img_source != "hero_recrop":
             if digest in body_hashes:
                 issues.append(
                     QAIssue("WARN", "image_duplicate", idx, f"본문 슬라이드 {body_hashes[digest]}번과 완전히 동일한 이미지 파일 해시 중복")

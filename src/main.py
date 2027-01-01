@@ -88,6 +88,8 @@ def run_generate(date_str: str, tz_name: str) -> Path:
         "date": date_str,
         "generated_at": datetime.now(ZoneInfo(tz_name)).isoformat(),
         "polished": polished,
+        "story_anchor_subject": payload.story_anchor_subject,
+        "story_visual_style": payload.story_visual_style,
         "topic": topic.to_dict(),
         "payload": payload.model_dump(),
         "caption_with_hashtags": payload.full_caption(),

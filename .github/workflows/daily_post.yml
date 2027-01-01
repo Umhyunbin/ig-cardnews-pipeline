@@ -50,10 +50,11 @@ jobs:
       TIMEZONE: Asia/Seoul
       PAGES_POLL_TIMEOUT_SECONDS: "120"
       PAGES_POLL_INTERVAL_SECONDS: "5"
+      GIT_DEFAULT_HASH: sha256
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 0

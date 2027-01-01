@@ -45,7 +45,7 @@ jobs:
       CHANNEL_NAME: ${{ vars.CHANNEL_NAME || '오늘의 따뜻한 소식' }}
       CARD_THEME: ${{ github.event.inputs.theme || vars.CARD_THEME || 'dark' }}
       ACCENT_COLOR: ${{ vars.ACCENT_COLOR || '#2563EB' }}
-      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
       TIMEZONE: Asia/Seoul
       PAGES_POLL_TIMEOUT_SECONDS: "120"

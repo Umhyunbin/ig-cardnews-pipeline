@@ -12,9 +12,11 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from src.topic_finder import TopicCandidate
+from src.topic_finder import TopicCandidate, extract_domain
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
 class SlideContent(BaseModel):
@@ -37,7 +39,7 @@ class SlideContent(BaseModel):
     )
     body_lines: list[str] = Field(
         default_factory=list,
-        description="본문 문단 또는 핵심 줄 목록 (본문 슬라이드당 2~4줄, 각 줄은 55자 이내 권장)",
+        description="본문 문단 또는 핵심 줄 목록 (본문 슬라이드당 2~3줄, 각 줄은 50자 이내 권장)",
     )
     highlight_quote: str = Field(
         default="",
@@ -59,6 +61,9 @@ class CardNewsPayload(BaseModel):
     topic_title: str = Field(description="카드뉴스 대표 한글 제목 (15~32자)")
     source_name: str = Field(description="원문 매체/기관명")
     source_url: str = Field(description="원문 기사 URL")
+    original_title: str = Field(default="", description="원문 기사 제목")
+    published_date: str = Field(default="", description="원문 발행일 (YYYY-MM-DD)")
+    source_domain: str = Field(default="", description="원문 기사 도메인")
     category_tag: str = Field(description="짧은 카테고리 태그 (예: 동물 구조, 환경 회복, 오늘의 미담)")
     theme: Literal["dark", "light"] = Field(default="dark", description="카드 테마 (dark 또는 light)")
     accent_color: str = Field(default="#2563EB", description="포인트 컬러 HEX 코드")
@@ -101,6 +106,8 @@ class CardNewsPayload(BaseModel):
             slide.slide_number = idx
             if 1 < idx < total:
                 slide.layout_type = "body"
+        if self.source_url and not self.source_domain:
+            self.source_domain = extract_domain(self.source_url)
         return self
 
     def full_caption(self) -> str:
@@ -117,10 +124,10 @@ SYSTEM_INSTRUCTION = """당신은 일상에 지친 사람들에게 따뜻하고 
 1. 사실 기반(Hallucination 금지): 제공된 기사 제목·요약·스니펫에 있는 사실만 바탕으로 작성하세요. 원문에 없는 숫자, 날짜, 인물명, 대사를 지어내지 마세요.
 2. 분량 및 구성: 정확히 6~7장으로 구성하세요.
    - 1번 슬라이드: `cover` (시선을 끄는 따뜻하고 담백한 제목 + 짧은 부제)
-   - 2~(N-1)번 슬라이드: `body` (핵심 사건을 차근차근 들려주는 4~5장, 각 장은 2~4줄로 간결하게)
+   - 2~(N-1)번 슬라이드: `body` (핵심 사건을 차근차근 들려주는 4~5장, 이미지가 함께 배치되므로 각 장 본문은 2~3줄로 간결하게)
    - 마지막 N번 슬라이드: `cta` (마음이 편안해지는 한 줄 여운 + 저장·공유·팔로우 유도)
-3. 가독성: 1080x1350 모바일 화면에서 편안하게 읽히도록 한 문장을 짧게 끊고, 과장된 자극어 대신 잔잔하고 다정한 한국어 존댓말(~요, ~습니다)을 사용하세요.
-4. 출처 표기: `source_name`과 `source_url`을 정확히 유지하고, 마지막 CTA 또는 캡션 끝에 출처를 자연스럽게 밝혀 주세요.
+3. 가독성: 1080x1350 모바일 화면에서 이미지와 함께 편안하게 읽히도록 한 문장을 짧게 끊고, 잔잔하고 다정한 한국어 존댓말(~요, ~습니다)을 사용하세요.
+4. 출처 표기: `source_name`과 `source_url`을 정확히 유지하고, 캡션 끝에도 출처를 자연스럽게 밝혀 주세요.
 5. 해시태그: `#`으로 시작하는 관련 해시태그 6~10개를 공백 없이 생성하세요.
 """
 
@@ -146,7 +153,7 @@ def generate_card_news(
     if not resolved_key:
         raise ValueError("GEMINI_API_KEY 환경변수가 설정되지 않았습니다.")
 
-    resolved_model = (model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
+    resolved_model = (model or os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)).strip() or DEFAULT_GEMINI_MODEL
     resolved_theme = (theme or os.getenv("CARD_THEME", "dark")).strip().lower()
     if resolved_theme not in ("dark", "light"):
         resolved_theme = "dark"
@@ -192,11 +199,14 @@ def generate_card_news(
                 raise ValueError("Gemini 응답 본문이 비어 있습니다.")
 
             payload = CardNewsPayload.model_validate_json(_strip_code_fence(raw_text))
-            # 테마·포인트 컬러·출처는 설정값으로 안전하게 고정
+            # 테마·포인트 컬러·원문 출처 메타는 실제 수집값으로 고정
             payload.theme = resolved_theme  # type: ignore[assignment]
             payload.accent_color = resolved_accent
             payload.source_name = topic.source_name
             payload.source_url = topic.url
+            payload.original_title = topic.title
+            payload.published_date = topic.published_at[:10] if topic.published_at else ""
+            payload.source_domain = extract_domain(topic.url)
             logger.info(
                 "카드뉴스 생성 완료: '%s' (%d장)",
                 payload.topic_title,

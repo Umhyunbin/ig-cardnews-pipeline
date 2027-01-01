@@ -1,0 +1,156 @@
+name: Daily Warm Card News Pipeline
+
+on:
+  schedule:
+    # 매일 한국시간(KST) 오전 08:00 = UTC 전일 23:00
+    - cron: "0 23 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "DRY_RUN 모드 (true면 이미지 생성까지만 수행하고 업로드 생략)"
+        required: false
+        type: boolean
+        default: false
+      theme:
+        description: "카드뉴스 테마 선택"
+        required: false
+        type: choice
+        options:
+          - dark
+          - light
+        default: dark
+
+# docs/posts/ 와 data/history.json 자동 커밋·푸시를 위한 쓰기 권한
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-cardnews-pipeline
+  cancel-in-progress: false
+
+jobs:
+  generate-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      # Secrets/Variables에 직접 지정한 값이 있으면 우선 사용하고, 없으면 다음 스텝에서 자동 계산
+      OVERRIDE_PAGES_URL: ${{ secrets.GITHUB_PAGES_BASE_URL || vars.GITHUB_PAGES_BASE_URL }}
+      IG_HANDLE: ${{ vars.IG_HANDLE || vars.IG_ACCOUNT_HANDLE || '@warm.daily.news' }}
+      CHANNEL_NAME: ${{ vars.CHANNEL_NAME || '오늘의 따뜻한 소식' }}
+      CARD_THEME: ${{ github.event.inputs.theme || vars.CARD_THEME || 'dark' }}
+      ACCENT_COLOR: ${{ vars.ACCENT_COLOR || '#2563EB' }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+      DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
+      TIMEZONE: Asia/Seoul
+      PAGES_POLL_TIMEOUT_SECONDS: "120"
+      PAGES_POLL_INTERVAL_SECONDS: "5"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      # GitHub Pages 기본 URL 자동 계산 (커스텀 도메인 등 별도 지정값이 있으면 우선 사용)
+      - name: Resolve GitHub Pages base URL
+        run: |
+          if [ -n "${OVERRIDE_PAGES_URL}" ]; then
+            BASE_URL="${OVERRIDE_PAGES_URL%/}"
+            echo "사용자 지정 GITHUB_PAGES_BASE_URL 사용: ${BASE_URL}"
+          else
+            REPO_OWNER="${{ github.repository_owner }}"
+            REPO_NAME="${GITHUB_REPOSITORY#*/}"
+            OWNER_LOWER="$(echo "${REPO_OWNER}" | tr '[:upper:]' '[:lower:]')"
+            REPO_LOWER="$(echo "${REPO_NAME}" | tr '[:upper:]' '[:lower:]')"
+            if [ "${REPO_LOWER}" = "${OWNER_LOWER}.github.io" ]; then
+              BASE_URL="https://${OWNER_LOWER}.github.io"
+            else
+              BASE_URL="https://${OWNER_LOWER}.github.io/${REPO_NAME}"
+            fi
+            echo "자동 계산된 GITHUB_PAGES_BASE_URL: ${BASE_URL}"
+          fi
+          echo "GITHUB_PAGES_BASE_URL=${BASE_URL}" >> "$GITHUB_ENV"
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Playwright Chromium
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            playwright install chromium
+          fi
+          playwright install-deps chromium
+
+      - name: Determine target KST date
+        id: target-date
+        run: |
+          echo "date=$(TZ=Asia/Seoul date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      # [1단계] RSS 선정 -> Gemini JSON 생성 -> 1080x1350 JPEG 렌더링 (docs/posts/YYYY-MM-DD/)
+      - name: Phase 1 - Generate card news images and metadata
+        run: python -m src.main --phase generate --date "${{ steps.target-date.outputs.date }}"
+
+      # DRY_RUN일 때는 GitHub Actions 아티팩트로도 미리보기 제공
+      - name: Upload dry-run preview artifact
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cardnews-preview-${{ steps.target-date.outputs.date }}
+          path: docs/posts/${{ steps.target-date.outputs.date }}/
+          retention-days: 7
+
+      # [2단계] 생성된 이미지 폴더를 먼저 커밋·푸시해 GitHub Pages 배포 트리거
+      - name: Commit and push generated images to trigger GitHub Pages
+        if: env.DRY_RUN != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "docs/posts/${{ steps.target-date.outputs.date }}"
+          if git diff --cached --quiet; then
+            echo "변경된 이미지가 없습니다."
+          else
+            git commit -m "chore(cardnews): generate slides for ${{ steps.target-date.outputs.date }}"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
+
+      # [3단계] GitHub Pages URL이 실제로 HTTP 200을 반환할 때까지 최대 2분 폴링 후 IG Carousel 발행
+      - name: Phase 2 - Wait for GitHub Pages and publish to Instagram
+        if: env.DRY_RUN != 'true'
+        run: python -m src.main --phase publish --date "${{ steps.target-date.outputs.date }}"
+
+      # [4단계] 발행 성공 시에만 업데이트된 data/history.json 커밋·푸시
+      - name: Commit and push updated history.json
+        if: env.DRY_RUN != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/history.json
+          if git diff --cached --quiet; then
+            echo "업데이트된 history.json 변경 사항이 없습니다."
+          else
+            git commit -m "chore(history): record published post for ${{ steps.target-date.outputs.date }}"
+            git pull --rebase origin "${{ github.ref_name }}"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi

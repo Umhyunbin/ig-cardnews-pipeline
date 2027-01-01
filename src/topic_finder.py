@@ -1,16 +1,17 @@
-"""무료 RSS 피드에서 따뜻하고 감동적인 실화 주제를 수집하고 중복을 제거하는 모듈."""
+"""무료 RSS 피드에서 최신(48시간/7일 우선)·감동 실화 주제와 대표 이미지 URL을 수집하는 모듈."""
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from html import unescape
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 import feedparser
@@ -120,9 +121,32 @@ POSITIVE_KEYWORDS: tuple[str, ...] = (
     "restored",
 )
 
+# 로고/아이콘/트래킹 픽셀 제외용 URL 키워드
+BLOCKED_IMAGE_PATTERNS: tuple[str, ...] = (
+    "logo",
+    "favicon",
+    "icon",
+    "avatar",
+    "sprite",
+    "pixel",
+    "tracker",
+    "tracking",
+    "1x1",
+    "spacer",
+    "blank.gif",
+    "badge",
+    "button",
+    "emoji",
+    "googleusercontent.com/news",
+    "news.google.com/api/attachments",
+    "doubleclick",
+    "adservice",
+    "gravatar",
+)
+
 DEFAULT_USER_AGENT = (
-    "Mozilla/5.0 (compatible; WarmDailyCardNewsBot/1.0; "
-    "+https://github.com/)"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 )
 
 
@@ -137,6 +161,9 @@ class TopicCandidate:
     published_at: str
     language: str
     score: int = 0
+    freshness_tier: int = 0  # 2: 48시간 이내, 1: 7일 이내, 0: 그 외
+    published_ts: float = 0.0
+    image_urls: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -150,9 +177,17 @@ def normalize_url(url: str) -> str:
     return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), "", ""))
 
 
+def extract_domain(url: str) -> str:
+    """URL에서 깔끔한 도메인명을 추출합니다."""
+    if not url:
+        return ""
+    netloc = urlsplit(url.strip()).netloc.lower()
+    return netloc[4:] if netloc.startswith("www.") else netloc
+
+
 def normalize_title(title: str) -> str:
     """공백·구두점을 정리해 중복 비교용 제목 문자열을 만듭니다."""
-    cleaned = re.sub(r"\s*-\s*[^-]+$", "", title.strip())  # Google News 매체 접미사 제거
+    cleaned = re.sub(r"\s*-\s*[^-]+$", "", title.strip())
     cleaned = re.sub(r"[^\w\s가-힣]", " ", cleaned.lower())
     return re.sub(r"\s+", " ", cleaned).strip()
 
@@ -166,12 +201,147 @@ def clean_html_text(raw_html: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def is_usable_image_url(url: str, width: Any = None, height: Any = None) -> bool:
+    """로고/아이콘/1x1 트래킹 픽셀 등을 제외하고 유효한 이미지 URL인지 판단합니다."""
+    if not url:
+        return False
+    lower = url.strip().lower()
+    if not lower.startswith(("http://", "https://")):
+        return False
+    if lower.startswith("data:"):
+        return False
+    if any(pat in lower for pat in BLOCKED_IMAGE_PATTERNS):
+        return False
+    if lower.endswith((".svg", ".ico")):
+        return False
+
+    # 명시된 크기가 너무 작은 경우 제외
+    for dim in (width, height):
+        if dim is None:
+            continue
+        try:
+            if int(str(dim).strip().rstrip("px")) < 120:
+                return False
+        except ValueError:
+            continue
+
+    return True
+
+
+def _dedupe_urls(urls: list[str], limit: int = 8) -> list[str]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for u in urls:
+        u_clean = u.strip()
+        if not u_clean or u_clean in seen:
+            continue
+        seen.add(u_clean)
+        result.append(u_clean)
+        if len(result) >= limit:
+            break
+    return result
+
+
+def extract_rss_image_urls(entry: Any, base_url: str) -> list[str]:
+    """RSS 항목(media_content, media_thumbnail, enclosures, summary 내 img)에서 이미지 URL을 추출합니다."""
+    found: list[str] = []
+
+    # 1) media_content
+    for media in getattr(entry, "media_content", None) or []:
+        if not isinstance(media, dict):
+            continue
+        src = urljoin(base_url, str(media.get("url", "")).strip())
+        mtype = str(media.get("type", "")).lower()
+        medium = str(media.get("medium", "")).lower()
+        if (mtype.startswith("image/") or medium == "image" or not mtype) and is_usable_image_url(
+            src, media.get("width"), media.get("height")
+        ):
+            found.append(src)
+
+    # 2) media_thumbnail
+    for thumb in getattr(entry, "media_thumbnail", None) or []:
+        if not isinstance(thumb, dict):
+            continue
+        src = urljoin(base_url, str(thumb.get("url", "")).strip())
+        if is_usable_image_url(src, thumb.get("width"), thumb.get("height")):
+            found.append(src)
+
+    # 3) enclosures / links
+    for enc in getattr(entry, "enclosures", None) or []:
+        if not isinstance(enc, dict):
+            continue
+        enc_type = str(enc.get("type", "")).lower()
+        src = urljoin(base_url, str(enc.get("href") or enc.get("url") or "").strip())
+        if (enc_type.startswith("image/") or not enc_type) and is_usable_image_url(src):
+            found.append(src)
+
+    for link in getattr(entry, "links", None) or []:
+        if not isinstance(link, dict):
+            continue
+        if str(link.get("type", "")).lower().startswith("image/"):
+            src = urljoin(base_url, str(link.get("href", "")).strip())
+            if is_usable_image_url(src):
+                found.append(src)
+
+    # 4) summary / description / content HTML 내부 <img>
+    html_blobs: list[str] = [
+        str(getattr(entry, "summary", "") or ""),
+        str(getattr(entry, "description", "") or ""),
+    ]
+    for content_item in getattr(entry, "content", None) or []:
+        if isinstance(content_item, dict):
+            html_blobs.append(str(content_item.get("value", "")))
+
+    for blob in html_blobs:
+        if "<img" not in blob.lower():
+            continue
+        soup = BeautifulSoup(unescape(blob), "html.parser")
+        for img in soup.find_all("img"):
+            raw_src = str(img.get("src") or img.get("data-src") or "").strip()
+            src = urljoin(base_url, raw_src)
+            if is_usable_image_url(src, img.get("width"), img.get("height")):
+                found.append(src)
+
+    return _dedupe_urls(found)
+
+
+def extract_page_images(soup: BeautifulSoup, page_url: str) -> list[str]:
+    """기사 HTML의 og:image, twitter:image 및 본문 대표 <img> URL을 추출합니다."""
+    found: list[str] = []
+
+    meta_selectors = (
+        ("property", "og:image:secure_url"),
+        ("property", "og:image"),
+        ("name", "twitter:image:src"),
+        ("name", "twitter:image"),
+    )
+    for attr_name, attr_val in meta_selectors:
+        for tag in soup.find_all("meta", attrs={attr_name: attr_val}):
+            raw = str(tag.get("content", "")).strip()
+            src = urljoin(page_url, raw)
+            if is_usable_image_url(src):
+                found.append(src)
+
+    for img in soup.select("article img, main img, figure img"):
+        raw = str(
+            img.get("data-lazy-src")
+            or img.get("data-src")
+            or img.get("src")
+            or ""
+        ).strip()
+        src = urljoin(page_url, raw)
+        if is_usable_image_url(src, img.get("width"), img.get("height")):
+            found.append(src)
+            if len(found) >= 8:
+                break
+
+    return _dedupe_urls(found)
+
+
 def load_history(history_path: Path) -> list[dict[str, Any]]:
     """data/history.json에서 발행 이력을 불러옵니다."""
     if not history_path.exists():
         return []
-    import json
-
     try:
         raw = json.loads(history_path.read_text(encoding="utf-8"))
         return raw if isinstance(raw, list) else []
@@ -214,16 +384,32 @@ def get_recent_exclusions(
     return excluded_urls, excluded_titles
 
 
-def _parse_entry_date(entry: Any, tz_name: str) -> str:
+def _parse_entry_datetime(entry: Any, tz_name: str) -> tuple[str, float, int]:
+    """RSS 항목 발행일을 파싱해 (ISO 문자열, epoch 타임스탬프, 신선도 등급)을 반환합니다.
+
+    신선도 등급:
+      - 2: 최근 48시간 이내
+      - 1: 최근 7일 이내
+      - 0: 7일 초과 또는 날짜 미확인
+    """
     tz = ZoneInfo(tz_name)
+    now = datetime.now(tz)
     parsed = getattr(entry, "published_parsed", None) or getattr(entry, "updated_parsed", None)
-    if parsed:
-        dt = datetime(*parsed[:6], tzinfo=ZoneInfo("UTC")).astimezone(tz)
-        return dt.isoformat()
-    return datetime.now(tz).isoformat()
+    if not parsed:
+        return now.isoformat(), 0.0, 0
+
+    dt = datetime(*parsed[:6], tzinfo=ZoneInfo("UTC")).astimezone(tz)
+    age = now - dt
+    if age <= timedelta(hours=48):
+        tier = 2
+    elif age <= timedelta(days=7):
+        tier = 1
+    else:
+        tier = 0
+    return dt.isoformat(), dt.timestamp(), tier
 
 
-def _score_candidate(title: str, summary: str, source_name: str, lang: str) -> int:
+def _score_candidate(title: str, summary: str, source_name: str, lang: str, image_count: int) -> int:
     combined = f"{title} {summary}".lower()
     if any(neg in combined for neg in NEGATIVE_KEYWORDS):
         return -100
@@ -233,16 +419,20 @@ def _score_candidate(title: str, summary: str, source_name: str, lang: str) -> i
         if pos in combined:
             score += 3
 
-    # 요약문이 충실할수록 가점
     if len(summary) >= 120:
         score += 4
     elif len(summary) >= 60:
         score += 2
 
-    # 한국어 원문 또는 신뢰 매체 가점
+    if image_count > 0:
+        score += 4  # RSS 단계에서 이미 이미지가 확보된 기사 소폭 가점
+
     if lang == "ko":
         score += 3
-    if any(trusted in source_name.lower() for trusted in ("good news network", "reuters", "ap", "national geographic")):
+    if any(
+        trusted in source_name.lower()
+        for trusted in ("good news network", "reuters", "ap", "national geographic")
+    ):
         score += 2
 
     return score
@@ -270,10 +460,20 @@ def _extract_source_name(entry: Any, default_name: str) -> str:
     return default_name
 
 
-def _fetch_article_snippet(url: str, fallback_summary: str, timeout: int = 8) -> str:
-    """기사 본문 메타/첫 문단에서 보조 스니펫을 추출합니다 (실패 시 RSS 요약 유지)."""
-    if len(fallback_summary) >= 220 or "news.google.com/rss/articles" in url:
-        return fallback_summary
+def _enrich_article_details(
+    url: str,
+    fallback_summary: str,
+    existing_images: list[str],
+    timeout: int = 10,
+) -> tuple[str, list[str]]:
+    """기사 페이지에서 보조 본문 스니펫과 og:image/twitter:image/본문 이미지를 보강합니다."""
+    need_snippet = len(fallback_summary) < 220
+    need_images = len(existing_images) < 2
+    if not need_snippet and not need_images:
+        return fallback_summary, existing_images
+
+    if "news.google.com/rss/articles" in url:
+        return fallback_summary, existing_images
 
     try:
         resp = requests.get(
@@ -283,29 +483,32 @@ def _fetch_article_snippet(url: str, fallback_summary: str, timeout: int = 8) ->
             allow_redirects=True,
         )
         if resp.status_code != 200 or "text/html" not in resp.headers.get("Content-Type", ""):
-            return fallback_summary
+            return fallback_summary, existing_images
 
         soup = BeautifulSoup(resp.text, "html.parser")
-        # Open Graph / meta description 추출
-        meta = (
-            soup.find("meta", attrs={"property": "og:description"})
-            or soup.find("meta", attrs={"name": "description"})
-        )
-        meta_desc = clean_html_text(str(meta.get("content", ""))) if meta else ""
+        merged_summary = fallback_summary
+        if need_snippet:
+            meta = (
+                soup.find("meta", attrs={"property": "og:description"})
+                or soup.find("meta", attrs={"name": "description"})
+            )
+            meta_desc = clean_html_text(str(meta.get("content", ""))) if meta else ""
+            paragraphs = [
+                clean_html_text(str(p))
+                for p in soup.select("article p, main p, p")
+                if len(clean_html_text(str(p))) >= 45
+            ]
+            body_excerpt = " ".join(paragraphs[:4])[:900].strip()
+            parts = [p for p in (fallback_summary, meta_desc, body_excerpt) if p]
+            merged_summary = " | ".join(dict.fromkeys(parts))[:1400]
 
-        # 본문 앞쪽 문단 일부 추출
-        paragraphs = [
-            clean_html_text(str(p))
-            for p in soup.select("article p, main p, p")
-            if len(clean_html_text(str(p))) >= 45
-        ]
-        body_excerpt = " ".join(paragraphs[:4])[:900].strip()
-
-        parts = [p for p in (fallback_summary, meta_desc, body_excerpt) if p]
-        merged = " | ".join(dict.fromkeys(parts))
-        return merged[:1400]
-    except requests.RequestException:
-        return fallback_summary
+        page_images = extract_page_images(soup, resp.url or url)
+        # og:image 등 대표 이미지와 기존 RSS 이미지를 합쳐 중복 제거
+        combined_images = _dedupe_urls(existing_images + page_images, limit=8)
+        return merged_summary, combined_images
+    except requests.RequestException as exc:
+        logger.debug("기사 상세 보강 실패 [%s]: %s", url, exc)
+        return fallback_summary, existing_images
 
 
 def fetch_candidates(
@@ -315,7 +518,7 @@ def fetch_candidates(
     max_per_feed: int = 12,
     request_timeout: int = 12,
 ) -> list[TopicCandidate]:
-    """모든 RSS 피드를 수집하고 최근 30일 중복을 제외한 후보 목록을 점수순으로 반환합니다."""
+    """모든 RSS 피드를 수집하고 최근 48시간 -> 7일 -> 점수순으로 정렬해 반환합니다."""
     history = load_history(history_path)
     excluded_urls, excluded_titles = get_recent_exclusions(history, days=exclude_days, tz_name=tz_name)
 
@@ -356,16 +559,15 @@ def fetch_candidates(
             if norm_url in seen_urls or norm_title in seen_titles:
                 continue
 
-            raw_summary = (
-                getattr(entry, "summary", "")
-                or getattr(entry, "description", "")
-            )
+            raw_summary = getattr(entry, "summary", "") or getattr(entry, "description", "")
             if hasattr(entry, "content") and entry.content:
                 raw_summary = f"{raw_summary} {entry.content[0].get('value', '')}"
 
             summary = clean_html_text(str(raw_summary))[:700]
             source_name = _extract_source_name(entry, feed_name)
-            score = _score_candidate(title, summary, source_name, feed_lang)
+            rss_images = extract_rss_image_urls(entry, link)
+            published_at, published_ts, freshness_tier = _parse_entry_datetime(entry, tz_name)
+            score = _score_candidate(title, summary, source_name, feed_lang, len(rss_images))
             if score < 0:
                 continue
 
@@ -377,13 +579,20 @@ def fetch_candidates(
                     url=link,
                     source_name=source_name,
                     summary=summary,
-                    published_at=_parse_entry_date(entry, tz_name),
+                    published_at=published_at,
                     language=feed_lang,
                     score=score,
+                    freshness_tier=freshness_tier,
+                    published_ts=published_ts,
+                    image_urls=rss_images,
                 )
             )
 
-    candidates.sort(key=lambda item: (item.score, item.published_at), reverse=True)
+    # 최신 48시간 이내(tier=2) -> 7일 이내(tier=1) -> 그 외(tier=0), 동일 구간 내 점수 -> 발행 시각순
+    candidates.sort(
+        key=lambda item: (item.freshness_tier, item.score, item.published_ts),
+        reverse=True,
+    )
     return candidates
 
 
@@ -392,7 +601,7 @@ def select_best_topic(
     exclude_days: int = 30,
     tz_name: str = "Asia/Seoul",
 ) -> TopicCandidate:
-    """중복 제외 후보 중 가장 적합한 실화 소식 1건을 선정하고 스니펫을 보강합니다."""
+    """중복 제외 후보 중 최신·적합 실화 1건을 선정하고 스니펫·대표 이미지를 보강합니다."""
     candidates = fetch_candidates(
         history_path=history_path,
         exclude_days=exclude_days,
@@ -405,6 +614,17 @@ def select_best_topic(
         )
 
     top = candidates[0]
-    top.summary = _fetch_article_snippet(top.url, top.summary)
-    logger.info("최종 선정 주제: %s (%s, score=%d)", top.title, top.source_name, top.score)
+    top.summary, top.image_urls = _enrich_article_details(
+        top.url,
+        top.summary,
+        top.image_urls,
+    )
+    logger.info(
+        "최종 선정 주제: %s (%s | tier=%d | score=%d | images=%d)",
+        top.title,
+        top.source_name,
+        top.freshness_tier,
+        top.score,
+        len(top.image_urls),
+    )
     return top

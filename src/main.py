@@ -1,7 +1,7 @@
 """인스타그램 카드뉴스 자동 생성·업로드 파이프라인 메인 오케스트레이터.
 
 실행 단계(--phase):
-  - generate: RSS 주제 선정 -> Gemini 카드뉴스 생성 -> 1080x1350 JPEG 렌더링 -> meta.json 저장
+  - generate: RSS 주제 선정 -> Gemini 카드뉴스 생성 -> 이미지+설명 JPEG 렌더링 -> meta.json 저장
   - publish : meta.json 로드 -> GitHub Pages HTTP 200 폴링(최대 2분) -> IG Carousel 발행 -> history.json 갱신
   - all     : 로컬 통합 실행 (DRY_RUN=true면 generate까지만 수행하고 업로드·이력 갱신 생략)
 """
@@ -22,7 +22,7 @@ from dotenv import load_dotenv
 from src.content_generator import CardNewsPayload, generate_card_news
 from src.ig_publisher import InstagramPublisher, wait_for_pages_urls
 from src.image_renderer import render_card_images
-from src.topic_finder import load_history, select_best_topic
+from src.topic_finder import extract_domain, load_history, select_best_topic
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "data"
@@ -63,17 +63,24 @@ def _append_history(entry: dict[str, Any]) -> None:
 
 
 def run_generate(date_str: str, tz_name: str) -> Path:
-    """1단계: RSS 선정 -> Gemini 생성 -> 이미지 렌더링 -> meta.json 저장."""
+    """1단계: RSS 선정(최신순+이미지 추출) -> Gemini 생성 -> 이미지+설명 렌더링 -> meta.json 저장."""
     output_dir = DOCS_POSTS_DIR / date_str
     output_dir.mkdir(parents=True, exist_ok=True)
 
     topic = select_best_topic(history_path=HISTORY_PATH, exclude_days=30, tz_name=tz_name)
     payload = generate_card_news(topic)
+
+    # 마지막 CTA 출처 카드용 메타데이터 보강
+    payload.original_title = payload.original_title or topic.title
+    payload.published_date = payload.published_date or (topic.published_at[:10] if topic.published_at else date_str)
+    payload.source_domain = payload.source_domain or extract_domain(topic.url)
+
     slide_paths = render_card_images(
         payload=payload,
         output_dir=output_dir,
         template_path=TEMPLATE_PATH,
         date_str=date_str,
+        image_urls=topic.image_urls,
     )
 
     meta: dict[str, Any] = {

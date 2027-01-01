@@ -126,22 +126,43 @@ BLOCKED_IMAGE_PATTERNS: tuple[str, ...] = (
     "logo",
     "favicon",
     "icon",
-    "avatar",
     "sprite",
+    "badge",
+    "avatar",
+    "profile",
+    "author",
+    "byline",
+    "banner",
+    "ads",
+    "advert",
+    "share",
+    "social",
+    "watermark",
+    "placeholder",
+    "default",
+    "brand",
+    "footer",
+    "header",
+    "button",
+    "emoji",
     "pixel",
     "tracker",
     "tracking",
     "1x1",
     "spacer",
     "blank.gif",
-    "badge",
-    "button",
-    "emoji",
     "googleusercontent.com/news",
     "news.google.com/api/attachments",
     "doubleclick",
     "adservice",
     "gravatar",
+)
+
+EXCLUDED_CONTAINER_TAGS: tuple[str, ...] = ("header", "footer", "nav", "aside")
+EXCLUDED_CONTAINER_RE = re.compile(
+    r"\b(sidebar|footer|header|author|byline|related|recommended|popular|trending|"
+    r"share|social|copyright|source|credit|widget|comment|newsletter|promo|banner|ads|advert)\b",
+    re.IGNORECASE,
 )
 
 DEFAULT_USER_AGENT = (
@@ -201,8 +222,23 @@ def clean_html_text(raw_html: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def is_usable_image_url(url: str, width: Any = None, height: Any = None) -> bool:
-    """로고/아이콘/1x1 트래킹 픽셀 등을 제외하고 유효한 이미지 URL인지 판단합니다."""
+def _parse_dim(value: Any) -> int | None:
+    if value is None:
+        return None
+    m = re.match(r"^\s*(\d+)", str(value))
+    return int(m.group(1)) if m else None
+
+
+def is_usable_image_url(
+    url: str,
+    width: Any = None,
+    height: Any = None,
+    *,
+    alt: str = "",
+    css_class: str = "",
+    element_id: str = "",
+) -> bool:
+    """로고/아이콘/출처/작성자/1x1 트래킹 픽셀·극단적 비율 이미지를 제외하고 유효성을 검사합니다."""
     if not url:
         return False
     lower = url.strip().lower()
@@ -210,32 +246,63 @@ def is_usable_image_url(url: str, width: Any = None, height: Any = None) -> bool
         return False
     if lower.startswith("data:"):
         return False
-    if any(pat in lower for pat in BLOCKED_IMAGE_PATTERNS):
-        return False
-    if lower.endswith((".svg", ".ico")):
+    if lower.split("?", 1)[0].endswith((".svg", ".ico")):
         return False
 
-    # 명시된 크기가 너무 작은 경우 제외
-    for dim in (width, height):
-        if dim is None:
-            continue
-        try:
-            if int(str(dim).strip().rstrip("px")) < 120:
-                return False
-        except ValueError:
-            continue
+    # URL, alt, class, id 통합 검사
+    meta_blob = f"{lower} {alt} {css_class} {element_id}".lower()
+    if any(pat in meta_blob for pat in BLOCKED_IMAGE_PATTERNS):
+        return False
+
+    w = _parse_dim(width)
+    h = _parse_dim(height)
+    if w is not None and w < 240:
+        return False
+    if h is not None and h < 180:
+        return False
+    if w and h:
+        ratio = max(w / h, h / w)
+        if ratio > 3.2:
+            return False
 
     return True
 
 
+def _is_in_excluded_container(tag: Any) -> bool:
+    """<img>가 header/footer/nav/aside/related/author/source 등 비본문 영역 안인지 확인합니다."""
+    for parent in tag.parents:
+        pname = getattr(parent, "name", "")
+        if pname in EXCLUDED_CONTAINER_TAGS:
+            return True
+        if pname in ("[document]", "html", "body"):
+            break
+        attrs = getattr(parent, "attrs", {}) or {}
+        classes = " ".join(attrs.get("class", [])) if isinstance(attrs.get("class"), list) else str(attrs.get("class", ""))
+        el_id = str(attrs.get("id", ""))
+        if classes and EXCLUDED_CONTAINER_RE.search(classes):
+            return True
+        if el_id and EXCLUDED_CONTAINER_RE.search(el_id):
+            return True
+    return False
+
+
+def _canonical_image_key(url: str) -> str:
+    """크기 쿼리 파라미터가 달라도 동일 이미지로 중복 제거할 정규화 키를 반환합니다."""
+    parts = urlsplit(url.strip())
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), "", ""))
+
+
 def _dedupe_urls(urls: list[str], limit: int = 8) -> list[str]:
     result: list[str] = []
-    seen: set[str] = set()
+    seen_keys: set[str] = set()
     for u in urls:
         u_clean = u.strip()
-        if not u_clean or u_clean in seen:
+        if not u_clean:
             continue
-        seen.add(u_clean)
+        key = _canonical_image_key(u_clean)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
         result.append(u_clean)
         if len(result) >= limit:
             break
@@ -306,7 +373,7 @@ def extract_rss_image_urls(entry: Any, base_url: str) -> list[str]:
 
 
 def extract_page_images(soup: BeautifulSoup, page_url: str) -> list[str]:
-    """기사 HTML의 og:image, twitter:image 및 본문 대표 <img> URL을 추출합니다."""
+    """기사 HTML의 og:image, twitter:image 및 순수 본문(<article>/<main>) <img>만 정밀 추출합니다."""
     found: list[str] = []
 
     meta_selectors = (
@@ -322,18 +389,34 @@ def extract_page_images(soup: BeautifulSoup, page_url: str) -> list[str]:
             if is_usable_image_url(src):
                 found.append(src)
 
-    for img in soup.select("article img, main img, figure img"):
-        raw = str(
-            img.get("data-lazy-src")
-            or img.get("data-src")
-            or img.get("src")
-            or ""
-        ).strip()
-        src = urljoin(page_url, raw)
-        if is_usable_image_url(src, img.get("width"), img.get("height")):
-            found.append(src)
-            if len(found) >= 8:
-                break
+    # article 우선 탐색, 없으면 main 내 순수 본문 이미지 탐색 (비본문 영역 완전 제외)
+    body_containers = soup.select("article") or soup.select("main")
+    for container in body_containers:
+        for img in container.find_all("img"):
+            if _is_in_excluded_container(img):
+                continue
+            raw = str(
+                img.get("data-lazy-src")
+                or img.get("data-src")
+                or img.get("src")
+                or ""
+            ).strip()
+            src = urljoin(page_url, raw)
+            cls_attr = img.get("class", [])
+            cls_str = " ".join(cls_attr) if isinstance(cls_attr, list) else str(cls_attr)
+            if is_usable_image_url(
+                src,
+                img.get("width"),
+                img.get("height"),
+                alt=str(img.get("alt", "")),
+                css_class=cls_str,
+                element_id=str(img.get("id", "")),
+            ):
+                found.append(src)
+                if len(found) >= 8:
+                    break
+        if len(found) >= 8:
+            break
 
     return _dedupe_urls(found)
 

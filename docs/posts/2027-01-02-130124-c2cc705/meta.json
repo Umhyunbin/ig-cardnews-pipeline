@@ -1,0 +1,174 @@
+{
+  "run_id": "2027-01-02-130124-c2cc705",
+  "date": "2027-01-02",
+  "generated_at": "2027-01-02T13:01:43.891309+09:00",
+  "polished": true,
+  "story_anchor_subject": "European wildcats",
+  "story_visual_style": "warm natural documentary photography",
+  "topic": {
+    "title": "These Little Balls of Fur and Fury Are Breeding in England for the First Time in a Century",
+    "url": "https://www.goodnewsnetwork.org/these-little-balls-of-fur-and-fury-are-breeding-in-england-for-the-first-time-in-a-century/",
+    "source_name": "Good News Network (All)",
+    "summary": "European wildcats have bred in the English countryside for the first time in more than a century, producing kittens in Somerset after 36 animals were released into local woodlands last year. The young cats were spotted by trail cameras in the Forest of Selwood, where the population appears to be thriving and spreading naturally. Since […] The post These Little Balls of Fur and Fury Are Breeding in England for the First Time in a Century appeared first on Good News Network .",
+    "published_at": "2027-01-02T04:30:23+09:00",
+    "language": "en",
+    "score": 9,
+    "freshness_tier": 2,
+    "published_ts": 1798831823.0,
+    "image_urls": [
+      "https://www.goodnewsnetwork.org/these-little-balls-of-fur-and-fury-are-breeding-in-england-for-the-first-time-in-a-century/"
+    ]
+  },
+  "payload": {
+    "topic_title": "영국 숲속에서 1세기 만에 태어난 야생 살쾡이 소식",
+    "story_anchor_subject": "European wildcats",
+    "story_visual_style": "warm natural documentary photography",
+    "source_name": "Good News Network (All)",
+    "source_url": "https://www.goodnewsnetwork.org/these-little-balls-of-fur-and-fury-are-breeding-in-england-for-the-first-time-in-a-century/",
+    "original_title": "These Little Balls of Fur and Fury Are Breeding in England for the First Time in a Century",
+    "published_date": "2027-01-02",
+    "source_domain": "goodnewsnetwork.org",
+    "category_tag": "동물 복원",
+    "theme": "dark",
+    "accent_color": "#2563EB",
+    "slides": [
+      {
+        "slide_number": 1,
+        "layout_type": "cover",
+        "badge": "오늘의 소식",
+        "headline": "영국 숲속에 찾아온 반가운 생명의 소식",
+        "subheadline": "1세기 만에 처음으로 영국 야생에서 살쾡이 새끼가 태어났습니다.",
+        "body_lines": [],
+        "highlight_quote": "",
+        "emoji": "🐾",
+        "footer_note": "",
+        "image_query": "European wildcats in forest",
+        "image_prompt": "Warm natural documentary photography of European wildcats in a lush English woodland, soft lighting, peaceful atmosphere."
+      },
+      {
+        "slide_number": 2,
+        "layout_type": "body",
+        "badge": "01",
+        "headline": "36마리의 야생 살쾡이 방사",
+        "subheadline": "",
+        "body_lines": [
+          "지난해 영국 서머싯 지역의 숲에",
+          "유럽 야생 살쾡이 36마리가 방사되었습니다.",
+          "조용히 자연으로 돌아간 시간들이었습니다."
+        ],
+        "highlight_quote": "",
+        "emoji": "🌲",
+        "footer_note": "",
+        "image_query": "European wildcats release woodlands",
+        "image_prompt": "Warm natural documentary photography of European wildcats moving through English woodlands during daytime."
+      },
+      {
+        "slide_number": 3,
+        "layout_type": "body",
+        "badge": "02",
+        "headline": "100년 만의 감격적인 출생",
+        "subheadline": "",
+        "body_lines": [
+          "그리고 1세기 만에 처음으로",
+          "영국 야생에서 새끼 살쾡이들이 태어났습니다.",
+          "오랜 기다림 끝에 들려온 소식입니다."
+        ],
+        "highlight_quote": "",
+        "emoji": "✨",
+        "footer_note": "",
+        "image_query": "European wildcats kittens forest",
+        "image_prompt": "Warm natural documentary photography showing tiny European wildcats resting safely under tree branches."
+      },
+      {
+        "slide_number": 4,
+        "layout_type": "body",
+        "badge": "03",
+        "headline": "무인 카메라에 포착된 모습",
+        "subheadline": "",
+        "body_lines": [
+          "셀우드 숲에 설치된 무인 카메라에",
+          "건강하게 자라나는 새끼들의 모습이 담겼습니다.",
+          "숲속에서 무사히 터전을 잡아가고 있습니다."
+        ],
+        "highlight_quote": "",
+        "emoji": "📸",
+        "footer_note": "",
+        "image_query": "European wildcats trail camera",
+        "image_prompt": "Warm natural documentary photography of European wildcats captured by a forest trail camera in soft green woods."
+      },
+      {
+        "slide_number": 5,
+        "layout_type": "body",
+        "badge": "04",
+        "headline": "자연으로 돌아가는 발걸음",
+        "subheadline": "",
+        "body_lines": [
+          "오랫동안 비어 있던 생태계의 자리가",
+          "조금씩 채워지고 있습니다.",
+          "작은 생명들이 이어가는 조용한 기록입니다."
+        ],
+        "highlight_quote": "",
+        "emoji": "💚",
+        "footer_note": "",
+        "image_query": "European wildcats thriving nature",
+        "image_prompt": "Warm natural documentary photography of European wildcats walking freely in a vibrant English forest."
+      }
+    ],
+    "caption": "영국 서머싯 숲에서 1세기 만에 처음으로 야생 살쾡이 새끼들이 태어났습니다. 방사된 살쾡이들이 자연 속에서 조용히 적응하며 번식까지 이어가고 있는 모습입니다. 숲이 되찾은 활력과 평화로운 풍경을 함께 나눕니다. 출처: Good News Network (All)\n\n#야생살쾡이 #동물보호 #생태계복원 #굿뉴스 #해외소식 #자연 #동물이야기",
+    "hashtags": [
+      "#야생살쾡이",
+      "#동물보호",
+      "#생태계복원",
+      "#굿뉴스",
+      "#해외소식",
+      "#자연",
+      "#동물이야기"
+    ]
+  },
+  "caption_with_hashtags": "영국 서머싯 숲에서 1세기 만에 처음으로 야생 살쾡이 새끼들이 태어났습니다. 방사된 살쾡이들이 자연 속에서 조용히 적응하며 번식까지 이어가고 있는 모습입니다. 숲이 되찾은 활력과 평화로운 풍경을 함께 나눕니다. 출처: Good News Network (All)\n\n#야생살쾡이 #동물보호 #생태계복원 #굿뉴스 #해외소식 #자연 #동물이야기",
+  "slide_files": [
+    "slide_01.jpg",
+    "slide_02.jpg",
+    "slide_03.jpg",
+    "slide_04.jpg",
+    "slide_05.jpg"
+  ],
+  "slide_image_sources": [
+    {
+      "slide_number": 1,
+      "file": "slide_01.jpg",
+      "image_source": "pollinations",
+      "image_reason": "원문 사진 부재로 앵커('European wildcats')+스타일 기반 Pollinations.ai 생성",
+      "is_fallback": false
+    },
+    {
+      "slide_number": 2,
+      "file": "slide_02.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=center 28%, scale(1.09)) 적용",
+      "is_fallback": false
+    },
+    {
+      "slide_number": 3,
+      "file": "slide_03.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=28% center, scale(1.13)) 적용",
+      "is_fallback": false
+    },
+    {
+      "slide_number": 4,
+      "file": "slide_04.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=74% center, scale(1.11)) 적용",
+      "is_fallback": false
+    },
+    {
+      "slide_number": 5,
+      "file": "slide_05.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=center 74%, scale(1.09)) 적용",
+      "is_fallback": false
+    }
+  ],
+  "qa_status": "PASS"
+}

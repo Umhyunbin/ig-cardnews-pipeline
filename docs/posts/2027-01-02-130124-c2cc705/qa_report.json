@@ -1,0 +1,69 @@
+{
+  "status": "PASS",
+  "date": "2027-01-02",
+  "checked_at": "2027-01-02T13:01:43.893159+09:00",
+  "summary": {
+    "fail_count": 0,
+    "warn_count": 0,
+    "slide_count": 5,
+    "polished": true
+  },
+  "issues": [],
+  "slide_stats": [
+    {
+      "slide_number": 1,
+      "layout": "cover",
+      "file": "slide_01.jpg",
+      "image_source": "pollinations",
+      "image_reason": "원문 사진 부재로 앵커('European wildcats')+스타일 기반 Pollinations.ai 생성",
+      "exists": true,
+      "size_bytes": 236060,
+      "dimensions": "1080x1350",
+      "sha256_short": "c7cdd588fc"
+    },
+    {
+      "slide_number": 2,
+      "layout": "body",
+      "file": "slide_02.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=center 28%, scale(1.09)) 적용",
+      "exists": true,
+      "size_bytes": 240035,
+      "dimensions": "1080x1350",
+      "sha256_short": "46ce042ccf"
+    },
+    {
+      "slide_number": 3,
+      "layout": "body",
+      "file": "slide_03.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=28% center, scale(1.13)) 적용",
+      "exists": true,
+      "size_bytes": 220681,
+      "dimensions": "1080x1350",
+      "sha256_short": "a44783d142"
+    },
+    {
+      "slide_number": 4,
+      "layout": "body",
+      "file": "slide_04.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=74% center, scale(1.11)) 적용",
+      "exists": true,
+      "size_bytes": 235509,
+      "dimensions": "1080x1350",
+      "sha256_short": "2cd85e9bd4"
+    },
+    {
+      "slide_number": 5,
+      "layout": "body",
+      "file": "slide_05.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=center 74%, scale(1.09)) 적용",
+      "exists": true,
+      "size_bytes": 220302,
+      "dimensions": "1080x1350",
+      "sha256_short": "3a38b113df"
+    }
+  ]
+}

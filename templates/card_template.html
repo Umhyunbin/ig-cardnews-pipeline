@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<!-- TEMPLATE_VERSION: 2027-01-02-minimal-v3-no-cta -->
+<html lang="ko" data-theme="{{ theme | default('dark') }}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, initial-scale=1.0" />
+  <title>{{ payload.topic_title }}</title>
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
+  />
+  <style>
+    :root {
+      --accent: {{ accent_color | default('#2563EB') }};
+
+      /* 기본 테마: 미니멀 딥 차콜 에디토리얼 다크모드 */
+      --bg: #0B0D12;
+      --bg-panel: #131720;
+      --surface: rgba(255, 255, 255, 0.045);
+      --surface-strong: rgba(255, 255, 255, 0.07);
+      --border: rgba(255, 255, 255, 0.09);
+      --text-primary: #F4F5F7;
+      --text-secondary: #B9C0CC;
+      --text-muted: #848E9F;
+      --shadow-media: 0 28px 60px rgba(0, 0, 0, 0.48);
+      --shadow-card: 0 24px 56px rgba(0, 0, 0, 0.36);
+      --cover-scrim: linear-gradient(
+        180deg,
+        rgba(11, 13, 18, 0.08) 0%,
+        rgba(11, 13, 18, 0.02) 34%,
+        rgba(11, 13, 18, 0.48) 58%,
+        rgba(11, 13, 18, 0.88) 78%,
+        rgba(11, 13, 18, 0.97) 100%
+      );
+      --grain-opacity: 0.035;
+    }
+
+    /* 화이트 테마: 따뜻한 페이퍼 오프화이트 매거진 톤 */
+    [data-theme="light"] {
+      --bg: #FAF9F6;
+      --bg-panel: #F2F0EB;
+      --surface: #FFFFFF;
+      --surface-strong: #F4F3EF;
+      --border: rgba(17, 19, 24, 0.09);
+      --text-primary: #111318;
+      --text-secondary: #3C4250;
+      --text-muted: #6C7382;
+      --shadow-media: 0 22px 48px rgba(17, 19, 24, 0.12);
+      --shadow-card: 0 18px 42px rgba(17, 19, 24, 0.07);
+      --cover-scrim: linear-gradient(
+        180deg,
+        rgba(250, 249, 246, 0.05) 0%,
+        rgba(250, 249, 246, 0.0) 34%,
+        rgba(250, 249, 246, 0.56) 58%,
+        rgba(250, 249, 246, 0.90) 78%,
+        rgba(250, 249, 246, 0.98) 100%
+      );
+      --grain-opacity: 0.022;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 1080px;
+      height: 1350px;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+
+    .canvas {
+      position: relative;
+      width: 1080px;
+      height: 1350px;
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    /* 미세한 매거진 필름 그레인 질감 */
+    .grain-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: var(--grain-opacity);
+      background-image: radial-gradient(rgba(255, 255, 255, 0.8) 1px, transparent 0);
+      background-size: 3px 3px;
+      z-index: 4;
+    }
+
+    /* ============================================================
+       표지(COVER): 이미지 + 제목 + 소제목 (3요소 전용)
+       ============================================================ */
+    .cover-stage {
+      position: relative;
+      width: 1080px;
+      height: 1350px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .cover-photo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: {{ image_position | default('center center') }};
+      transform: {{ image_transform | default('scale(1.02)') }};
+      z-index: 0;
+    }
+
+    .cover-scrim {
+      position: absolute;
+      inset: 0;
+      background: var(--cover-scrim);
+      z-index: 1;
+    }
+
+    .cover-frame-border {
+      position: absolute;
+      inset: 34px;
+      border-radius: 26px;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    [data-theme="light"] .cover-frame-border {
+      border-color: rgba(17, 19, 24, 0.08);
+    }
+
+    .cover-copy {
+      position: relative;
+      z-index: 3;
+      padding: 0 84px 108px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .cover-rule {
+      width: 52px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--accent);
+      margin-bottom: 34px;
+    }
+
+    .cover-headline {
+      font-size: 78px;
+      line-height: 1.18;
+      font-weight: 800;
+      letter-spacing: -0.036em;
+      color: var(--text-primary);
+      max-width: 900px;
+    }
+
+    .cover-subheadline {
+      margin-top: 30px;
+      font-size: 32px;
+      line-height: 1.56;
+      font-weight: 400;
+      letter-spacing: -0.015em;
+      color: var(--text-secondary);
+      max-width: 840px;
+    }
+
+    /* ============================================================
+       본문(BODY): 이미지 + 제목 + 내용 (3요소 전용, 짝/홀 리듬)
+       ============================================================ */
+    .body-stage {
+      width: 1080px;
+      height: 1350px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* 홀수 본문: 넓은 상단 둥근 이미지 + 여유 있는 하단 타이포 */
+    .body-odd {
+      padding: 76px 76px 84px;
+      gap: 54px;
+    }
+
+    .body-odd .photo-frame {
+      width: 100%;
+      height: 556px;
+      border-radius: 28px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-media);
+      background: var(--bg-panel);
+      flex-shrink: 0;
+    }
+
+    .body-odd .photo-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: {{ image_position | default('center center') }};
+      transform: {{ image_transform | default('scale(1.02)') }};
+      display: block;
+    }
+
+    .body-odd .editorial-copy {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      padding: 0 6px;
+    }
+
+    /* 짝수 본문: 소프트 틴트 카드 패널 + 인셋 이미지 리듬 */
+    .body-even {
+      padding: 72px 72px 72px;
+      justify-content: center;
+    }
+
+    .even-card {
+      width: 100%;
+      height: 100%;
+      border-radius: 34px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+      padding: 46px 48px 54px;
+      display: flex;
+      flex-direction: column;
+      gap: 44px;
+    }
+
+    .body-even .photo-frame {
+      width: 100%;
+      height: 492px;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      flex-shrink: 0;
+    }
+
+    .body-even .photo-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: {{ image_position | default('center center') }};
+      transform: {{ image_transform | default('scale(1.04)') }};
+      display: block;
+    }
+
+    .body-even .editorial-copy {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      padding: 4px 8px 0;
+    }
+
+    .body-headline {
+      font-size: 52px;
+      line-height: 1.24;
+      font-weight: 800;
+      letter-spacing: -0.032em;
+      color: var(--text-primary);
+    }
+
+    .body-rule {
+      width: 44px;
+      height: 3.5px;
+      border-radius: 999px;
+      background: var(--accent);
+      margin: 26px 0 30px;
+    }
+
+    .body-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .body-line {
+      font-size: 31px;
+      line-height: 1.66;
+      font-weight: 400;
+      letter-spacing: -0.014em;
+      color: var(--text-secondary);
+    }
+
+  </style>
+</head>
+<body>
+  <div class="canvas">
+    {% if slide.layout_type == 'cover' %}
+    <main class="cover-stage">
+      <img class="cover-photo" src="{{ slide_image_uri }}" alt="" />
+      <div class="cover-scrim"></div>
+      <div class="cover-frame-border"></div>
+      <div class="cover-copy">
+        <div class="cover-rule"></div>
+        <h1 class="cover-headline">{{ slide.headline }}</h1>
+        {% set cover_sub = slide.subheadline or (slide.body_lines[0] if slide.body_lines else '') %}
+        {% if cover_sub %}
+        <p class="cover-subheadline">{{ cover_sub }}</p>
+        {% endif %}
+      </div>
+    </main>
+
+    {% elif is_even_body %}
+    <main class="body-stage body-even">
+      <div class="even-card">
+        <div class="photo-frame">
+          <img src="{{ slide_image_uri }}" alt="" />
+        </div>
+        <div class="editorial-copy">
+          <h2 class="body-headline">{{ slide.headline }}</h2>
+          <div class="body-rule"></div>
+          <div class="body-lines">
+            {% for line in slide.body_lines %}
+            <p class="body-line">{{ line }}</p>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </main>
+
+    {% else %}
+    <main class="body-stage body-odd">
+      <div class="photo-frame">
+        <img src="{{ slide_image_uri }}" alt="" />
+      </div>
+      <div class="editorial-copy">
+        <h2 class="body-headline">{{ slide.headline }}</h2>
+        <div class="body-rule"></div>
+        <div class="body-lines">
+          {% for line in slide.body_lines %}
+          <p class="body-line">{{ line }}</p>
+          {% endfor %}
+        </div>
+      </div>
+    </main>
+    {% endif %}
+
+    <div class="grain-layer" aria-hidden="true"></div>
+  </div>
+</body>
+</html>

@@ -1,9 +1,9 @@
 name: Daily Warm Card News Pipeline
 
 on:
-  schedule:
+  # schedule:
     # 매일 한국시간(KST) 오전 08:00 = UTC 전일 23:00
-    - cron: "0 23 * * *"
+  #  - cron: "0 23 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

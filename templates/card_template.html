@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<!-- TEMPLATE_VERSION: 2027-01-02-fullbleed-v4-nb21 -->
+<html lang="ko" data-theme="{{ theme | default('dark') }}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, initial-scale=1.0" />
+  <title>{{ payload.topic_title }}</title>
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
+  />
+  <style>
+    :root {
+      --accent: {{ accent_color | default('#2563EB') }};
+      --bg: #0B0D12;
+      --text-primary: #F8FAFC;
+      --text-secondary: #D4DBE6;
+      --scrim: linear-gradient(
+        180deg,
+        rgba(11, 13, 18, 0.06) 0%,
+        rgba(11, 13, 18, 0.02) 38%,
+        rgba(11, 13, 18, 0.56) 60%,
+        rgba(11, 13, 18, 0.90) 80%,
+        rgba(11, 13, 18, 0.98) 100%
+      );
+      --frame-border: rgba(255, 255, 255, 0.08);
+    }
+
+    [data-theme="light"] {
+      --bg: #FAF9F6;
+      --text-primary: #111318;
+      --text-secondary: #2D3340;
+      --scrim: linear-gradient(
+        180deg,
+        rgba(250, 249, 246, 0.04) 0%,
+        rgba(250, 249, 246, 0.0) 38%,
+        rgba(250, 249, 246, 0.58) 60%,
+        rgba(250, 249, 246, 0.92) 80%,
+        rgba(250, 249, 246, 0.99) 100%
+      );
+      --frame-border: rgba(17, 19, 24, 0.07);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 1080px;
+      height: 1350px;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+
+    /* 추천 1순위: 풀블리드 이미지 + 하단 다층 그라데이션 스크림 (표지·본문 공통) */
+    .stage {
+      position: relative;
+      width: 1080px;
+      height: 1350px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .fullbleed-photo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: {{ image_position | default('center 42%') }};
+      transform: {{ image_transform | default('scale(1.01)') }};
+      z-index: 0;
+      display: block;
+    }
+
+    .gradient-scrim {
+      position: absolute;
+      inset: 0;
+      background: var(--scrim);
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .inset-hairline {
+      position: absolute;
+      inset: 30px;
+      border-radius: 24px;
+      border: 1px solid var(--frame-border);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .copy-block {
+      position: relative;
+      z-index: 3;
+      padding: 0 84px 104px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .accent-rule {
+      width: 54px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--accent);
+      margin-bottom: 32px;
+    }
+
+    /* 표지(Slide 1): 이미지 + 제목 + 소제목 3요소 전용 */
+    .cover-headline {
+      font-size: 72px;
+      line-height: 1.2;
+      font-weight: 800;
+      letter-spacing: -0.036em;
+      color: var(--text-primary);
+      max-width: 912px;
+    }
+
+    .cover-subheadline {
+      margin-top: 28px;
+      font-size: 35px;
+      line-height: 1.5;
+      font-weight: 400;
+      letter-spacing: -0.015em;
+      color: var(--text-secondary);
+      max-width: 860px;
+    }
+
+    /* 본문(Slide 2~N): 이미지 + 큰 제목 + 큰 본문 3요소 전용 */
+    .body-headline {
+      font-size: 62px;
+      line-height: 1.24;
+      font-weight: 800;
+      letter-spacing: -0.032em;
+      color: var(--text-primary);
+      max-width: 912px;
+    }
+
+    .body-lines {
+      margin-top: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-width: 900px;
+    }
+
+    .body-line {
+      font-size: 39px;
+      line-height: 1.56;
+      font-weight: 400;
+      letter-spacing: -0.015em;
+      color: var(--text-secondary);
+    }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <img class="fullbleed-photo" src="{{ slide_image_uri }}" alt="" />
+    <div class="gradient-scrim"></div>
+    <div class="inset-hairline"></div>
+
+    {% if slide.layout_type == 'cover' %}
+    <div class="copy-block">
+      <div class="accent-rule"></div>
+      <h1 class="cover-headline">{{ slide.headline }}</h1>
+      {% set cover_sub = slide.subheadline or (slide.body_lines[0] if slide.body_lines else '') %}
+      {% if cover_sub %}
+      <p class="cover-subheadline">{{ cover_sub }}</p>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="copy-block">
+      <div class="accent-rule"></div>
+      <h2 class="body-headline">{{ slide.headline }}</h2>
+      <div class="body-lines">
+        {% for line in slide.body_lines %}
+        <p class="body-line">{{ line }}</p>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </main>
+</body>
+</html>

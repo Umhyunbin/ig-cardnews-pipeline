@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+TEMPLATE_VERSION = "2027-01-02-minimal-v3-no-cta"
 SLIDE_WIDTH = 1080
 SLIDE_HEIGHT = 1350
 MIN_IMAGE_BYTES = 6 * 1024
@@ -550,20 +551,14 @@ def resolve_slide_visuals(
     body_pool: list[str] = article_images[1:] if len(article_images) >= 2 else []
     body_cursor = 0
 
+    active_slides = [s for s in payload.slides if str(getattr(s, 'layout_type', 'body')) != 'cta']
     resolved: list[tuple[str, bool, str, str, str, str]] = []
-    for slide in payload.slides:
+    for slide in active_slides:
         layout = str(getattr(slide, "layout_type", "body"))
         slide_no = int(getattr(slide, "slide_number", 1))
         slide_query = clean_display_text(getattr(slide, "image_query", ""))
         slide_prompt = clean_display_text(getattr(slide, "image_prompt", ""))
         search_query = anchor_subject or slide_query
-
-        if layout == "cta":
-            uri = build_cta_svg_uri(theme_str, accent_str)
-            reason = "마지막 CTA/출처 슬라이드 전용 미니멀 배경 (본문 이미지 풀과 분리)"
-            resolved.append((uri, True, "cta_dedicated_svg", "center center", "scale(1.0)", reason))
-            logger.info("[이미지 매핑] 슬라이드 %d (cta) -> cta_dedicated_svg | %s", slide_no, reason)
-            continue
 
         if layout == "cover":
             if hero_image:
@@ -699,13 +694,18 @@ def render_slides_html(
         loader=FileSystemLoader(str(template_path.parent)),
         autoescape=select_autoescape(["html", "xml"]),
     )
+    raw_tpl = template_path.read_text(encoding="utf-8")
+    m_ver = re.search(r"TEMPLATE_VERSION:\s*([^\s]+)", raw_tpl)
+    detected_ver = m_ver.group(1) if m_ver else "unknown"
+    logger.info("[렌더러] 템플릿 버전: %s (expected=%s, path=%s)", detected_ver, TEMPLATE_VERSION, template_path)
     template = env.get_template(template_path.name)
 
     handle, channel = resolve_brand_settings(account_handle=account_handle, channel_name=channel_name)
     handle = clean_display_text(handle)
     channel = clean_display_text(channel)
     safe_payload = _sanitize_payload_for_render(payload)
-    total_slides = len(payload.slides)
+    active_slides = [s for s in payload.slides if str(getattr(s, 'layout_type', 'body')) != 'cta']
+    total_slides = len(active_slides)
 
     visuals = resolved_visuals or resolve_slide_visuals(
         payload,
@@ -715,7 +715,7 @@ def render_slides_html(
 
     rendered_pages: list[str] = []
     body_order = 0
-    for idx, slide in enumerate(payload.slides):
+    for idx, slide in enumerate(active_slides):
         safe_slide = _sanitize_slide_for_render(slide)
         is_even_body = False
         if safe_slide["layout_type"] == "body":

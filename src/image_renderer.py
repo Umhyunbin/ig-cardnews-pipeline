@@ -714,11 +714,17 @@ def render_slides_html(
     )
 
     rendered_pages: list[str] = []
+    body_order = 0
     for idx, slide in enumerate(payload.slides):
         safe_slide = _sanitize_slide_for_render(slide)
+        is_even_body = False
+        if safe_slide["layout_type"] == "body":
+            body_order += 1
+            is_even_body = (body_order % 2 == 0)
         slide_img, is_fallback_img, source_tag, crop_pos, zoom_transform, _reason = visuals[idx]
         html = template.render(
             slide=safe_slide,
+            is_even_body=is_even_body,
             payload=safe_payload,
             total_slides=total_slides,
             date_str=date_str,

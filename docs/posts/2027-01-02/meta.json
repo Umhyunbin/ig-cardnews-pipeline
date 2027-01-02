@@ -1,0 +1,197 @@
+{
+  "date": "2027-01-02",
+  "generated_at": "2027-01-02T12:06:58.878391+09:00",
+  "polished": true,
+  "story_anchor_subject": "south africa flower kingdom",
+  "story_visual_style": "warm natural documentary photography",
+  "topic": {
+    "title": "Private Landowners in South Africa’s ‘Flower Kingdom’ Volunteer Their Properties to Conservation",
+    "url": "https://www.goodnewsnetwork.org/private-landowners-in-south-africas-flower-kingdom-volunteer-their-properties-to-conservation/",
+    "source_name": "Good News Network (All)",
+    "summary": "This year, private landowners voluntarily committed their properties to help create a new suite of protected areas in one of Africa’s most beautiful places, where 70% of its approximately 9,500 plant species are found nowhere else on Earth. Scientists call it a “Floral Kingdom,” a place where every year millions of wildflowers carpet coastal grasslands […] The post Private Landowners in South Africa’s ‘Flower Kingdom’ Volunteer Their Properties to Conservation appeared first on Good News Network .",
+    "published_at": "2027-01-01T01:30:19+09:00",
+    "language": "en",
+    "score": 12,
+    "freshness_tier": 2,
+    "published_ts": 1798734619.0,
+    "image_urls": [
+      "https://www.goodnewsnetwork.org/private-landowners-in-south-africas-flower-kingdom-volunteer-their-properties-to-conservation/"
+    ]
+  },
+  "payload": {
+    "topic_title": "남아프리카 꽃의 왕국을 지키는 민간 토지 소유자들의 자발적 기부",
+    "story_anchor_subject": "south africa flower kingdom",
+    "story_visual_style": "warm natural documentary photography",
+    "source_name": "Good News Network (All)",
+    "source_url": "https://www.goodnewsnetwork.org/private-landowners-in-south-africas-flower-kingdom-volunteer-their-properties-to-conservation/",
+    "original_title": "Private Landowners in South Africa’s ‘Flower Kingdom’ Volunteer Their Properties to Conservation",
+    "published_date": "2027-01-01",
+    "source_domain": "goodnewsnetwork.org",
+    "category_tag": "환경 보호",
+    "theme": "dark",
+    "accent_color": "#2563EB",
+    "slides": [
+      {
+        "slide_number": 1,
+        "layout_type": "cover",
+        "badge": "오늘의 이야기",
+        "headline": "오직 이곳에만 피어나는 꽃들을 지키기로 한 사람들",
+        "subheadline": "남아프리카 토지 소유자들이 자발적으로 내어놓은 땅",
+        "body_lines": [],
+        "highlight_quote": "",
+        "emoji": "🌸",
+        "footer_note": "",
+        "image_query": "south africa flower kingdom landscape",
+        "image_prompt": "Wide angle view of south africa flower kingdom with vibrant wildflowers blooming across coastal grasslands, warm natural documentary photography."
+      },
+      {
+        "slide_number": 2,
+        "layout_type": "body",
+        "badge": "01",
+        "headline": "지구상에서 가장 특별한 꽃의 왕국",
+        "subheadline": "",
+        "body_lines": [
+          "아프리카의 한켠에는 매년 이맘때면 수백만 송이의 야생화가 초원을 채웁니다.",
+          "식물 종의 70퍼센트는 오직 이 지역에서만 자라는 귀중한 생명들입니다.",
+          "오래전부터 생태학자들은 이곳을 꽃의 왕국이라 불러왔습니다."
+        ],
+        "highlight_quote": "",
+        "emoji": "🌿",
+        "footer_note": "",
+        "image_query": "south africa flower kingdom wildflowers",
+        "image_prompt": "Close up of unique wildflowers blooming in south africa flower kingdom, warm natural documentary photography."
+      },
+      {
+        "slide_number": 3,
+        "layout_type": "body",
+        "badge": "02",
+        "headline": "자발적으로 보호 구역이 된 개인의 땅",
+        "subheadline": "",
+        "body_lines": [
+          "최근 이 지역에서 뜻깊은 변화가 시작되었습니다.",
+          "개인 토지 소유자들이 자신의 땅을 보전 구역으로 흔쾌히 내놓기로 한 것입니다.",
+          "개발의 이익 대신 자연을 품는 길을 택한 이들이 늘고 있습니다."
+        ],
+        "highlight_quote": "",
+        "emoji": "🤝",
+        "footer_note": "",
+        "image_query": "south africa flower kingdom landowners",
+        "image_prompt": "A friendly local landowner looking across green fields in south africa flower kingdom, warm natural documentary photography."
+      },
+      {
+        "slide_number": 4,
+        "layout_type": "body",
+        "badge": "03",
+        "headline": "개인의 결심이 모여 만든 거대한 울타리",
+        "subheadline": "",
+        "body_lines": [
+          "주민들의 뜻이 모이면서 새로운 보호 구역 네트워크가 자연스럽게 형성되었습니다.",
+          "작은 땅들이 이어져 하나의 거대한 생태 축을 이루고 있습니다.",
+          "사람과 자연이 어떻게 공존해야 하는지 보여주는 풍경입니다."
+        ],
+        "highlight_quote": "",
+        "emoji": "🌍",
+        "footer_note": "",
+        "image_query": "south africa flower kingdom nature reserve",
+        "image_prompt": "Rolling hills and protected natural landscape in south africa flower kingdom under soft sunlight, warm natural documentary photography."
+      },
+      {
+        "slide_number": 5,
+        "layout_type": "body",
+        "badge": "04",
+        "headline": "다음 세대를 위해 남겨두는 풍경",
+        "subheadline": "",
+        "body_lines": [
+          "아무도 강요하지 않았지만 스스로 땅을 지키기로 한 마음들이 모였습니다.",
+          "이름 모를 야생화와 초원이 그대로 보전될 수 있는 이유입니다.",
+          "조용한 양보가 만들어낸 변화가 오래도록 깊은 여운을 남깁니다."
+        ],
+        "highlight_quote": "",
+        "emoji": "✨",
+        "footer_note": "",
+        "image_query": "south africa flower kingdom sunset",
+        "image_prompt": "Golden hour sunset over blooming fields in south africa flower kingdom, warm natural documentary photography."
+      },
+      {
+        "slide_number": 6,
+        "layout_type": "cta",
+        "badge": "마무리",
+        "headline": "나눔과 양보가 지켜낸 자연의 모습",
+        "subheadline": "주변에 이 조용한 변화의 소식을 건네보세요",
+        "body_lines": [
+          "오늘도 자연을 향한 누군가의 다정한 발걸음이 이어지고 있습니다."
+        ],
+        "highlight_quote": "",
+        "emoji": "💛",
+        "footer_note": "출처 Good News Network",
+        "image_query": "south africa flower kingdom peaceful landscape",
+        "image_prompt": "Serene and peaceful meadow in south africa flower kingdom with gentle light, warm natural documentary photography."
+      }
+    ],
+    "caption": "남아프리카의 꽃의 왕국을 지키기 위해 개인 토지 소유자들이 자발적으로 자신의 땅을 보전 구역으로 내놓았습니다. 개발 대신 자연을 선택한 이들의 조용한 결심이 오래도록 깊은 여운을 남깁니다. 출처: Good News Network",
+    "hashtags": [
+      "#환경보호",
+      "#지구지키기",
+      "#생태계보전",
+      "#남아프리카",
+      "#꽃의왕국",
+      "#따뜻한소식",
+      "#선한영향력",
+      "#굿뉴스네트워크"
+    ]
+  },
+  "caption_with_hashtags": "남아프리카의 꽃의 왕국을 지키기 위해 개인 토지 소유자들이 자발적으로 자신의 땅을 보전 구역으로 내놓았습니다. 개발 대신 자연을 선택한 이들의 조용한 결심이 오래도록 깊은 여운을 남깁니다. 출처: Good News Network\n\n#환경보호 #지구지키기 #생태계보전 #남아프리카 #꽃의왕국 #따뜻한소식 #선한영향력 #굿뉴스네트워크",
+  "slide_files": [
+    "slide_01.jpg",
+    "slide_02.jpg",
+    "slide_03.jpg",
+    "slide_04.jpg",
+    "slide_05.jpg",
+    "slide_06.jpg"
+  ],
+  "slide_image_sources": [
+    {
+      "slide_number": 1,
+      "file": "slide_01.jpg",
+      "image_source": "pollinations",
+      "image_reason": "원문 사진 부재로 앵커('south africa flower kingdom')+스타일 기반 Pollinations.ai 생성",
+      "is_fallback": false
+    },
+    {
+      "slide_number": 2,
+      "file": "slide_02.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=center 28%, scale(1.09)) 적용",
+      "is_fallback": false
+    },
+    {
+      "slide_number": 3,
+      "file": "slide_03.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=28% center, scale(1.13)) 적용",
+      "is_fallback": false
+    },
+    {
+      "slide_number": 4,
+      "file": "slide_04.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=74% center, scale(1.11)) 적용",
+      "is_fallback": false
+    },
+    {
+      "slide_number": 5,
+      "file": "slide_05.jpg",
+      "image_source": "hero_recrop",
+      "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=center 74%, scale(1.09)) 적용",
+      "is_fallback": false
+    },
+    {
+      "slide_number": 6,
+      "file": "slide_06.jpg",
+      "image_source": "cta_dedicated_svg",
+      "image_reason": "마지막 CTA/출처 슬라이드 전용 미니멀 배경 (본문 이미지 풀과 분리)",
+      "is_fallback": true
+    }
+  ],
+  "qa_status": "PASS"
+}

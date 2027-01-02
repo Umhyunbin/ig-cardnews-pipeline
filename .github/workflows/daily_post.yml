@@ -40,10 +40,8 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       IG_USER_ID: ${{ secrets.IG_USER_ID }}
       IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
-      # 선택적 무료 스톡 API 키 (없어도 기사 og:image + 내장 SVG fallback으로 정상 동작)
       UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-      # Secrets/Variables에 직접 지정한 값이 있으면 우선 사용하고, 없으면 다음 스텝에서 자동 계산
       OVERRIDE_PAGES_URL: ${{ secrets.GITHUB_PAGES_BASE_URL || vars.GITHUB_PAGES_BASE_URL }}
       IG_HANDLE: ${{ vars.IG_HANDLE || vars.IG_ACCOUNT_HANDLE || '@warm.daily.news' }}
       CHANNEL_NAME: ${{ vars.CHANNEL_NAME || '오늘의 따뜻한 소식' }}
@@ -52,7 +50,7 @@ jobs:
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
       TIMEZONE: Asia/Seoul
-      PAGES_POLL_TIMEOUT_SECONDS: "120"
+      PAGES_POLL_TIMEOUT_SECONDS: "180"
       PAGES_POLL_INTERVAL_SECONDS: "5"
 
     steps:
@@ -62,7 +60,6 @@ jobs:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
 
-      # GitHub Pages 기본 URL 자동 계산 (커스텀 도메인 등 별도 지정값이 있으면 우선 사용)
       - name: Resolve GitHub Pages base URL
         run: |
           if [ -n "${OVERRIDE_PAGES_URL}" ]; then
@@ -107,54 +104,60 @@ jobs:
           fi
           playwright install-deps chromium
 
-      - name: Determine target KST date
+      - name: Determine target KST date and unique run_id
         id: target-date
         run: |
-          echo "date=$(TZ=Asia/Seoul date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          DATE_STR="$(TZ=Asia/Seoul date +%Y-%m-%d)"
+          TIME_STR="$(TZ=Asia/Seoul date +%H%M%S)"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          RUN_ID="${DATE_STR}-${TIME_STR}-${SHORT_SHA}"
+          echo "date=${DATE_STR}" >> "$GITHUB_OUTPUT"
+          echo "run_id=${RUN_ID}" >> "$GITHUB_OUTPUT"
+          echo "TARGET run_id=${RUN_ID}"
 
-      # [1단계] RSS 최신순 선정·이미지 추출 -> Gemini JSON -> 이미지+설명 JPEG 렌더링 (docs/posts/YYYY-MM-DD/)
+      # [1단계] 고유 run_id 폴더(docs/posts/YYYY-MM-DD-HHMMSS-SHA/)에 이미지·메타·QA 리포트 생성
       - name: Phase 1 - Generate card news images and metadata
-        run: python -m src.main --phase generate --date "${{ steps.target-date.outputs.date }}"
+        run: python -m src.main --phase generate --date "${{ steps.target-date.outputs.date }}" --run-id "${{ steps.target-date.outputs.run_id }}"
 
-      # DRY_RUN일 때는 GitHub Actions 아티팩트로도 미리보기 제공
       - name: Upload dry-run preview artifact
         if: env.DRY_RUN == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: cardnews-preview-${{ steps.target-date.outputs.date }}
-          path: docs/posts/${{ steps.target-date.outputs.date }}/
+          name: cardnews-preview-${{ steps.target-date.outputs.run_id }}
+          path: docs/posts/${{ steps.target-date.outputs.run_id }}/
           retention-days: 7
 
-      # [2단계] 생성된 이미지 폴더를 먼저 커밋·푸시해 GitHub Pages 배포 트리거
+      # [2단계] 고유 run_id 폴더 + latest_run.json을 커밋·푸시해 GitHub Pages 신규 배포 트리거
       - name: Commit and push generated images to trigger GitHub Pages
         if: env.DRY_RUN != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "docs/posts/${{ steps.target-date.outputs.date }}"
+          git add "docs/posts/${{ steps.target-date.outputs.run_id }}" docs/posts/latest_run.json
           if git diff --cached --quiet; then
             echo "변경된 이미지가 없습니다."
           else
-            git commit -m "chore(cardnews): generate slides for ${{ steps.target-date.outputs.date }}"
+            git commit -m "chore(cardnews): generate slides (${{ steps.target-date.outputs.run_id }})"
+            git pull --rebase --autostash origin "${{ github.ref_name }}"
             git push origin "HEAD:${{ github.ref_name }}"
           fi
 
-      # [3단계] GitHub Pages URL이 실제로 HTTP 200을 반환할 때까지 최대 2분 폴링 후 IG Carousel 발행
+      # [3단계] 고유 URL이 HTTP 200을 반환할 때까지 대기(구버전 캐시 URL 충돌 없음!) 후 IG Carousel 발행
       - name: Phase 2 - Wait for GitHub Pages and publish to Instagram
         if: env.DRY_RUN != 'true'
-        run: python -m src.main --phase publish --date "${{ steps.target-date.outputs.date }}"
+        run: python -m src.main --phase publish --date "${{ steps.target-date.outputs.date }}" --run-id "${{ steps.target-date.outputs.run_id }}"
 
-      # [4단계] 발행 성공 시에만 업데이트된 data/history.json 커밋·푸시
+      # [4단계] 발행 성공 시 data/history.json 커밋·푸시
       - name: Commit and push updated history.json
         if: env.DRY_RUN != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/history.json
+          git add data/history.json docs/posts/
           if git diff --cached --quiet; then
             echo "업데이트된 history.json 변경 사항이 없습니다."
           else
-            git commit -m "chore(history): record published post for ${{ steps.target-date.outputs.date }}"
+            git commit -m "chore(history): record published post (${{ steps.target-date.outputs.run_id }})"
             git pull --rebase --autostash origin "${{ github.ref_name }}"
             git push origin "HEAD:${{ github.ref_name }}"
           fi

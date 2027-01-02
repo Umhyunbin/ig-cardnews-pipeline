@@ -111,17 +111,18 @@ def _find_forbidden_tokens(text: str, *, allow_real_newline: bool = False) -> li
 def _check_text_quality(payload: dict[str, Any], issues: list[QAIssue]) -> None:
     slides = payload.get("slides") or []
     total = len(slides)
-    if not (6 <= total <= 7):
-        issues.append(QAIssue("FAIL", "structure", None, f"슬라이드 장수가 6~7장 범위를 벗어났습니다 (현재: {total}장)"))
+    if not (5 <= total <= 6):
+        issues.append(QAIssue("FAIL", "structure", None, f"슬라이드 장수가 5~6장(표지 1 + 본문 4~5, CTA 없음) 범위를 벗어났습니다 (현재: {total}장)"))
 
     if slides:
         if slides[0].get("layout_type") != "cover":
             issues.append(QAIssue("FAIL", "structure", 1, "첫 번째 슬라이드는 layout_type='cover'여야 합니다."))
-        if slides[-1].get("layout_type") != "cta":
-            issues.append(QAIssue("FAIL", "structure", total, "마지막 슬라이드는 layout_type='cta'여야 합니다."))
-        for idx in range(1, total - 1):
-            if slides[idx].get("layout_type") != "body":
-                issues.append(QAIssue("FAIL", "structure", idx + 1, "중간 슬라이드는 layout_type='body'여야 합니다."))
+        for idx in range(1, total):
+            layout_val = slides[idx].get("layout_type")
+            if layout_val == "cta":
+                issues.append(QAIssue("FAIL", "structure", idx + 1, "CTA/출처 전용 슬라이드는 허용되지 않습니다 (제거 필요)."))
+            elif layout_val != "body":
+                issues.append(QAIssue("FAIL", "structure", idx + 1, "표지 외 슬라이드는 모두 layout_type='body'여야 합니다."))
 
     # 메타 텍스트 금지 토큰 검사
     for meta_key in ("topic_title", "source_name", "original_title", "published_date", "source_domain"):
@@ -130,15 +131,13 @@ def _check_text_quality(payload: dict[str, Any], issues: list[QAIssue]) -> None:
         if bad:
             issues.append(QAIssue("FAIL", "text_sanitize", None, f"{meta_key}에 금지 토큰 잔여: {', '.join(bad)}"))
 
-    # 마지막 CTA 슬라이드 출처 필수 필드 확인
-    missing_source = [
-        k for k in ("source_name", "original_title", "source_domain")
-        if not str(payload.get(k, "") or "").strip()
-    ]
-    if missing_source:
-        issues.append(
-            QAIssue("FAIL", "source_attribution", total or None, f"CTA 출처 정보 누락: {', '.join(missing_source)}")
-        )
+    # 출처 표기 검사: 인스타그램 caption 내 source_name 포함 여부 확인
+    src_name = str(payload.get("source_name", "") or "").strip()
+    caption_check = str(payload.get("caption", "") or "")
+    if not src_name:
+        issues.append(QAIssue("FAIL", "source_attribution", None, "메타데이터에 source_name이 비어 있습니다."))
+    elif src_name not in caption_check:
+        issues.append(QAIssue("FAIL", "source_attribution", None, f"인스타그램 caption에 출처명('{src_name}')이 포함되어 있지 않습니다."))
 
     # 슬라이드별 텍스트 검사
     ai_hits_seen: set[str] = set()

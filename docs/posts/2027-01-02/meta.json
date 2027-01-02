@@ -1,147 +1,147 @@
 {
   "date": "2027-01-02",
-  "generated_at": "2027-01-02T12:16:37.324924+09:00",
+  "generated_at": "2027-01-02T12:40:56.189447+09:00",
   "polished": true,
-  "story_anchor_subject": "south africa flower kingdom conservation",
-  "story_visual_style": "warm natural documentary photography",
+  "story_anchor_subject": "volunteers helping people kindness",
+  "story_visual_style": "warm documentary photography with soft natural lighting",
   "topic": {
-    "title": "Private Landowners in South Africa’s ‘Flower Kingdom’ Volunteer Their Properties to Conservation",
-    "url": "https://www.goodnewsnetwork.org/private-landowners-in-south-africas-flower-kingdom-volunteer-their-properties-to-conservation/",
+    "title": "The Year People Showed Up: 10 Stories of Kindness From 2026",
+    "url": "https://www.goodnewsnetwork.org/kindness-stories-2026-year-people-showed-up/",
     "source_name": "Good News Network (All)",
-    "summary": "This year, private landowners voluntarily committed their properties to help create a new suite of protected areas in one of Africa’s most beautiful places, where 70% of its approximately 9,500 plant species are found nowhere else on Earth. Scientists call it a “Floral Kingdom,” a place where every year millions of wildflowers carpet coastal grasslands […] The post Private Landowners in South Africa’s ‘Flower Kingdom’ Volunteer Their Properties to Conservation appeared first on Good News Network .",
-    "published_at": "2027-01-01T01:30:19+09:00",
+    "summary": "In 2026, people showed up for others in a packed convention center, on a snowy highway and outside prison gates. These 10 kindness stories, among the year’s most popular on Good News Network, show ordinary helpers and famous givers making life better for others. Thousands of Volunteers Build Beds for Children in Need In April, […] The post The Year People Showed Up: 10 Stories of Kindness From 2026 appeared first on Good News Network .",
+    "published_at": "2026-12-31T20:30:11+09:00",
     "language": "en",
     "score": 12,
     "freshness_tier": 2,
-    "published_ts": 1798734619.0,
+    "published_ts": 1798716611.0,
     "image_urls": [
-      "https://www.goodnewsnetwork.org/private-landowners-in-south-africas-flower-kingdom-volunteer-their-properties-to-conservation/"
+      "https://www.goodnewsnetwork.org/kindness-stories-2026-year-people-showed-up/"
     ]
   },
   "payload": {
-    "topic_title": "남아프리카 꽃의 왕국을 지키는 사유지 소유주들의 조용한 결심",
-    "story_anchor_subject": "south africa flower kingdom conservation",
-    "story_visual_style": "warm natural documentary photography",
+    "topic_title": "평범한 사람들이 만들어낸 2026년의 조용한 온기",
+    "story_anchor_subject": "volunteers helping people kindness",
+    "story_visual_style": "warm documentary photography with soft natural lighting",
     "source_name": "Good News Network (All)",
-    "source_url": "https://www.goodnewsnetwork.org/private-landowners-in-south-africas-flower-kingdom-volunteer-their-properties-to-conservation/",
-    "original_title": "Private Landowners in South Africa’s ‘Flower Kingdom’ Volunteer Their Properties to Conservation",
-    "published_date": "2027-01-01",
+    "source_url": "https://www.goodnewsnetwork.org/kindness-stories-2026-year-people-showed-up/",
+    "original_title": "The Year People Showed Up: 10 Stories of Kindness From 2026",
+    "published_date": "2026-12-31",
     "source_domain": "goodnewsnetwork.org",
-    "category_tag": "환경 보호",
+    "category_tag": "따뜻한 실화",
     "theme": "dark",
     "accent_color": "#2563EB",
     "slides": [
       {
         "slide_number": 1,
         "layout_type": "cover",
-        "badge": "오늘의 이야기",
-        "headline": "남아프리카 꽃의 왕국을 지키는 사유지 소유주들의 선택",
-        "subheadline": "내 땅을 보전 구역으로 내어놓은 사람들의 기록",
+        "badge": "오늘의 미담",
+        "headline": "서로의 손을 포근히 잡아주었던 2026년의 기록들",
+        "subheadline": "우리 마음을 다시 뭉클하게 채워준 10가지 친절한 이야기",
         "body_lines": [],
         "highlight_quote": "",
-        "emoji": "🌸",
+        "emoji": "✨",
         "footer_note": "",
-        "image_query": "south africa flower kingdom landscape",
-        "image_prompt": "A breathtaking wide shot of south africa flower kingdom landscape with vibrant wildflowers and warm sunlight"
+        "image_query": "volunteers helping people kindness",
+        "image_prompt": "Warm documentary photography of volunteers helping people together with soft natural lighting."
       },
       {
         "slide_number": 2,
         "layout_type": "body",
         "badge": "01",
-        "headline": "지구상에 오직 이곳뿐인 꽃들의 낙원",
+        "headline": "추운 계절과 무거운 하루 속에서도",
         "subheadline": "",
         "body_lines": [
-          "아프리카의 한 켠에는 약 9,500종에 달하는",
-          "식물들이 뿌리를 내리고 살아가고 있습니다.",
-          "그중 70%는 오직 이 땅에서만 자라는 희귀종입니다."
+          "2026년 한 해 동안 우리가 살아가는 세상은",
+          "보이지 않는 온기로 천천히 채워졌습니다",
+          "거창한 구호보다 조용한 손길이 더 오래 남았죠"
         ],
         "highlight_quote": "",
-        "emoji": "🌿",
+        "emoji": "🤝",
         "footer_note": "",
-        "image_query": "south africa flower kingdom rare plants",
-        "image_prompt": "Close up photo of south africa flower kingdom rare plants blooming in natural grassland"
+        "image_query": "volunteers helping people snow highway",
+        "image_prompt": "Warm documentary photography of people helping each other on a snowy day."
       },
       {
         "slide_number": 3,
         "layout_type": "body",
         "badge": "02",
-        "headline": "해마다 펼쳐지는 야생화의 카펫",
+        "headline": "필요한 곳이면 어디든 찾아갔던 이들",
         "subheadline": "",
         "body_lines": [
-          "사람들은 이곳을 식물의 왕국이라 부르곤 하죠.",
-          "매년 계절이 바뀔 때마다 수백만 송이의 야생화가",
-          "해안 초원을 따라 넓게 피어나곤 합니다."
+          "사람들로 북적이는 홀부터 눈 덮인 도로 위",
+          "그리고 교도소의 문 앞까지",
+          "손길이 닿아야 할 곳엔 늘 이웃이 먼저 있었습니다"
         ],
         "highlight_quote": "",
-        "emoji": "🌼",
+        "emoji": "🚗",
         "footer_note": "",
-        "image_query": "south africa flower kingdom wildflowers",
-        "image_prompt": "Vibrant south africa flower kingdom wildflowers blanketing coastal grasslands in bright sunlight"
+        "image_query": "volunteers helping people convention center",
+        "image_prompt": "Warm documentary photography of volunteers gathered in a convention center."
       },
       {
         "slide_number": 4,
         "layout_type": "body",
         "badge": "03",
-        "headline": "개인 소유의 땅을 보호 구역으로",
+        "headline": "아이들의 잠자리를 직접 지어준 수천 개의 손",
         "subheadline": "",
         "body_lines": [
-          "얼마 전 이 지역에서 뜻깊은 변화가 시작됐습니다.",
-          "사유지를 가진 평범한 주민들이 뜻을 모아",
-          "자신의 땅을 자연 보호 구역으로 내놓기로 했죠."
+          "지난 4월에는 뜻을 모은 자원봉사자들이",
+          "포근한 침대가 필요한 아이들을 위해",
+          "목재를 다듬고 직접 침대를 만들었습니다"
         ],
         "highlight_quote": "",
-        "emoji": "🤝",
+        "emoji": "🛏️",
         "footer_note": "",
-        "image_query": "south africa flower kingdom conservation volunteers",
-        "image_prompt": "Friendly south africa flower kingdom conservation landowners talking together outdoors in nature"
+        "image_query": "volunteers building beds children",
+        "image_prompt": "Warm documentary photography of volunteers building wooden beds for children."
       },
       {
         "slide_number": 5,
         "layout_type": "body",
         "badge": "04",
-        "headline": "개발 대신 공존을 택한 사람들",
+        "headline": "평범한 이름들이 모여 만든 작은 변화",
         "subheadline": "",
         "body_lines": [
-          "소중한 자연유산을 지키기 위해 소유주들은",
-          "개발의 유혹 대신 자연과 함께 숨 쉬는 길을 골랐습니다.",
-          "이들의 결단이 조용하지만 깊은 울림을 줍니다."
+          "세상을 바꾼 건 특별한 누군가가 아니라",
+          "묵묵히 자기 몫의 자리를 지켜온",
+          "평범한 이웃들의 다정한 마음이었습니다"
         ],
         "highlight_quote": "",
-        "emoji": "💚",
+        "emoji": "💖",
         "footer_note": "",
-        "image_query": "south africa flower kingdom protected nature",
-        "image_prompt": "Peaceful view of south africa flower kingdom protected natural land under a soft warm sky"
+        "image_query": "volunteers helping people smiling warmth",
+        "image_prompt": "Warm documentary photography of ordinary people smiling while helping others."
       },
       {
         "slide_number": 6,
         "layout_type": "cta",
         "badge": "마무리",
-        "headline": "작은 마음이 모여 지켜지는 풍경",
-        "subheadline": "주변을 둘러싼 자연을 다시금 돌아보게 되는 하루입니다.",
+        "headline": "다시 꺼내어 볼 수 있는 따뜻한 기억",
+        "subheadline": "주변에 잔잔한 온기를 나누며 오늘 하루를 시작해 보세요",
         "body_lines": [
-          "지키고 싶은 자연의 모습이 있다면",
-          "오늘 이 이야기를 조용히 공유해 주세요."
+          "오늘 이 이야기가 마음에 오래 남았다면",
+          "조용히 저장하고 가까운 이에게 건네어 주세요"
         ],
         "highlight_quote": "",
-        "emoji": "✨",
-        "footer_note": "출처: Good News Network (All)",
-        "image_query": "south africa flower kingdom sunset",
-        "image_prompt": "Serene south africa flower kingdom landscape glowing softly at sunset with warm golden hour light"
+        "emoji": "💌",
+        "footer_note": "",
+        "image_query": "volunteers helping people sunset",
+        "image_prompt": "Warm documentary photography of volunteers walking into a gentle sunset light."
       }
     ],
-    "caption": "남아프리카의 꽃의 왕국을 지키기 위해 사유지 소유주들이 자발적으로 땅을 보전 구역으로 내놓았습니다. 오직 이곳에서만 자라는 수많은 식물을 지키려는 이들의 선택이 조용한 울림을 줍니다. 개인의 양보가 만들어낸 변화를 들여다보며 오늘 하루를 차분히 채워봅니다. 출처: Good News Network (All)",
+    "caption": "평범한 사람들이 2026년 한 해 동안 쌓아 올린 따뜻한 친절의 기록들을 슬라이드에 담았습니다. 세상은 여전히 서로의 온기로 버텨내고 있음을 느낍니다. 이야기의 자세한 원문은 Good News Network에서 확인하실 수 있습니다.",
     "hashtags": [
-      "#환경보호",
-      "#자연보전",
-      "#선한영향력",
-      "#남아프리카",
-      "#야생화",
       "#따뜻한실화",
+      "#선한영향력",
+      "#자원봉사",
+      "#미담",
+      "#감동이야기",
+      "#희망",
       "#굿뉴스",
-      "#미담소식"
+      "#일상기록"
     ]
   },
-  "caption_with_hashtags": "남아프리카의 꽃의 왕국을 지키기 위해 사유지 소유주들이 자발적으로 땅을 보전 구역으로 내놓았습니다. 오직 이곳에서만 자라는 수많은 식물을 지키려는 이들의 선택이 조용한 울림을 줍니다. 개인의 양보가 만들어낸 변화를 들여다보며 오늘 하루를 차분히 채워봅니다. 출처: Good News Network (All)\n\n#환경보호 #자연보전 #선한영향력 #남아프리카 #야생화 #따뜻한실화 #굿뉴스 #미담소식",
+  "caption_with_hashtags": "평범한 사람들이 2026년 한 해 동안 쌓아 올린 따뜻한 친절의 기록들을 슬라이드에 담았습니다. 세상은 여전히 서로의 온기로 버텨내고 있음을 느낍니다. 이야기의 자세한 원문은 Good News Network에서 확인하실 수 있습니다.\n\n#따뜻한실화 #선한영향력 #자원봉사 #미담 #감동이야기 #희망 #굿뉴스 #일상기록",
   "slide_files": [
     "slide_01.jpg",
     "slide_02.jpg",
@@ -155,7 +155,7 @@
       "slide_number": 1,
       "file": "slide_01.jpg",
       "image_source": "pollinations",
-      "image_reason": "원문 사진 부재로 앵커('south africa flower kingdom conservation')+스타일 기반 Pollinations.ai 생성",
+      "image_reason": "원문 사진 부재로 앵커('volunteers helping people kindness')+스타일 기반 Pollinations.ai 생성",
       "is_fallback": false
     },
     {

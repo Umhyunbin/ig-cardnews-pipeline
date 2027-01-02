@@ -1,7 +1,7 @@
 {
   "status": "PASS",
   "date": "2027-01-02",
-  "checked_at": "2027-01-02T12:06:58.880624+09:00",
+  "checked_at": "2027-01-02T12:09:20.696074+09:00",
   "summary": {
     "fail_count": 0,
     "warn_count": 0,
@@ -15,11 +15,11 @@
       "layout": "cover",
       "file": "slide_01.jpg",
       "image_source": "pollinations",
-      "image_reason": "원문 사진 부재로 앵커('south africa flower kingdom')+스타일 기반 Pollinations.ai 생성",
+      "image_reason": "원문 사진 부재로 앵커('south africa flower kingdom conservation')+스타일 기반 Pollinations.ai 생성",
       "exists": true,
-      "size_bytes": 246992,
+      "size_bytes": 244944,
       "dimensions": "1080x1350",
-      "sha256_short": "c2b1131f1c"
+      "sha256_short": "fd8ffe8307"
     },
     {
       "slide_number": 2,
@@ -28,9 +28,9 @@
       "image_source": "hero_recrop",
       "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=center 28%, scale(1.09)) 적용",
       "exists": true,
-      "size_bytes": 232899,
+      "size_bytes": 231617,
       "dimensions": "1080x1350",
-      "sha256_short": "9d7a5e9a63"
+      "sha256_short": "4d5540d52c"
     },
     {
       "slide_number": 3,
@@ -39,9 +39,9 @@
       "image_source": "hero_recrop",
       "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=28% center, scale(1.13)) 적용",
       "exists": true,
-      "size_bytes": 231065,
+      "size_bytes": 229565,
       "dimensions": "1080x1350",
-      "sha256_short": "bc8b25b621"
+      "sha256_short": "f7f8dfa7f0"
     },
     {
       "slide_number": 4,
@@ -50,9 +50,9 @@
       "image_source": "hero_recrop",
       "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=74% center, scale(1.11)) 적용",
       "exists": true,
-      "size_bytes": 236418,
+      "size_bytes": 235519,
       "dimensions": "1080x1350",
-      "sha256_short": "0f5f17cb2b"
+      "sha256_short": "5e38cd1228"
     },
     {
       "slide_number": 5,
@@ -61,9 +61,9 @@
       "image_source": "hero_recrop",
       "image_reason": "스토리 일관성 유지를 위해 표지 대표 사진 구도 변형(crop=center 74%, scale(1.09)) 적용",
       "exists": true,
-      "size_bytes": 230710,
+      "size_bytes": 231544,
       "dimensions": "1080x1350",
-      "sha256_short": "fb6a9d7028"
+      "sha256_short": "8c66be5155"
     },
     {
       "slide_number": 6,
@@ -72,9 +72,9 @@
       "image_source": "cta_dedicated_svg",
       "image_reason": "마지막 CTA/출처 슬라이드 전용 미니멀 배경 (본문 이미지 풀과 분리)",
       "exists": true,
-      "size_bytes": 132645,
+      "size_bytes": 121182,
       "dimensions": "1080x1350",
-      "sha256_short": "695dc9d7cf"
+      "sha256_short": "589f82eade"
     }
   ]
 }

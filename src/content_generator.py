@@ -23,9 +23,9 @@ DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 class SlideContent(BaseModel):
     """단일 카드뉴스 슬라이드(1080x1350) 콘텐츠 스키마."""
 
-    slide_number: int = Field(ge=1, le=7, description="슬라이드 순번 (1부터 시작)")
-    layout_type: Literal["cover", "body", "cta"] = Field(
-        description="레이아웃 유형: 첫 장은 cover, 본문은 body, 마지막 장은 cta"
+    slide_number: int = Field(ge=1, le=6, description="슬라이드 순번 (1부터 시작)")
+    layout_type: Literal["cover", "body"] = Field(
+        description="레이아웃 유형: 첫 장은 cover, 나머지 본문은 모두 body (cta 슬라이드 없음)"
     )
     badge: str = Field(
         default="",
@@ -103,9 +103,9 @@ class CardNewsPayload(BaseModel):
     theme: Literal["dark", "light"] = Field(default="dark", description="카드 테마 (dark 또는 light)")
     accent_color: str = Field(default="#2563EB", description="포인트 컬러 HEX 코드")
     slides: list[SlideContent] = Field(
-        min_length=6,
-        max_length=7,
-        description="총 6~7장 (표지 1장 + 본문 4~5장 + CTA 1장)",
+        min_length=5,
+        max_length=6,
+        description="총 5~6장 (표지 1장 + 본문 4~5장, cta 슬라이드 없음)",
     )
     caption: str = Field(description="인스타그램 본문 캡션 (따뜻한 톤, 3~5문장 + 출처 표기)")
     hashtags: list[str] = Field(
@@ -140,38 +140,54 @@ class CardNewsPayload(BaseModel):
 
     @model_validator(mode="after")
     def validate_slide_structure(self) -> "CardNewsPayload":
+        # 혹시 구버전 cta 슬라이드가 섞여 들어온 경우 자동 제거
+        filtered = [s for s in self.slides if str(s.layout_type) != "cta"]
+        if filtered:
+            self.slides = filtered
         total = len(self.slides)
-        if not (6 <= total <= 7):
-            raise ValueError(f"슬라이드는 6~7장이어야 합니다. (현재: {total}장)")
-        if self.slides[0].layout_type != "cover":
-            self.slides[0].layout_type = "cover"
-        if self.slides[-1].layout_type != "cta":
-            self.slides[-1].layout_type = "cta"
+        if not (5 <= total <= 6):
+            raise ValueError(f"슬라이드는 5~6장(표지 1 + 본문 4~5, CTA 없음)이어야 합니다. (현재: {total}장)")
+        self.slides[0].layout_type = "cover"
         for idx, slide in enumerate(self.slides, start=1):
             slide.slide_number = idx
-            if 1 < idx < total:
+            if idx > 1:
                 slide.layout_type = "body"
         if self.source_url and not self.source_domain:
             self.source_domain = extract_domain(self.source_url)
         return self
 
     def full_caption(self) -> str:
-        """인스타그램 업로드용 캡션 + 해시태그 문자열을 합칩니다."""
-        tags_line = " ".join(self.hashtags)
+        """인스타그램 업로드용 캡션 + 기사 출처 블록 + 해시태그 문자열을 합칩니다."""
         base = clean_caption_text(self.caption)
+        src_name = clean_display_text(self.source_name)
+        orig_title = clean_display_text(self.original_title or self.topic_title)
+        pub_date = clean_display_text(self.published_date)
+        src_line = f"출처: {src_name}" if src_name else ""
+        if src_line and orig_title:
+            src_line += f" · {orig_title}"
+        if src_line and pub_date:
+            src_line += f" ({pub_date})"
+        if src_line and self.source_url:
+            src_block = f"{src_line}\n{self.source_url.strip()}"
+        else:
+            src_block = src_line or self.source_url.strip()
+
+        parts = [base] if base else []
+        if src_block and (not src_name or src_name not in base):
+            parts.append(src_block)
+        tags_line = " ".join(self.hashtags)
         if tags_line and tags_line not in base:
-            return f"{base}\n\n{tags_line}"
-        return base
+            parts.append(tags_line)
+        return "\n\n".join(parts)
 
 
 DRAFT_SYSTEM_INSTRUCTION = """당신은 일상에 지친 사람들에게 따뜻하고 무해한 실화 소식을 전하는 인스타그램 카드뉴스 에디터입니다.
 
 [작성 원칙]
 1. 사실 기반(Hallucination 금지): 제공된 기사 제목·요약·스니펫에 있는 사실만 바탕으로 작성하세요. 원문에 없는 숫자, 날짜, 인물명, 대사를 지어내지 마세요.
-2. 분량 및 구성: 정확히 6~7장으로 구성하세요.
-   - 1번 슬라이드: `cover` (시선을 끄는 담백한 제목 + 짧은 부제)
-   - 2~(N-1)번 슬라이드: `body` (핵심 사건을 차근차근 들려주는 4~5장, 각 장 본문은 2~3줄로 간결하게)
-   - 마지막 N번 슬라이드: `cta` (마음이 편안해지는 한 줄 여운 + 저장·공유·팔로우 유도)
+2. 분량 및 구성: 정확히 5~6장으로 구성하세요 (마지막 CTA/출처 슬라이드는 만들지 않습니다).
+   - 1번 슬라이드: `cover` (시선을 끄는 담백한 제목 + 짧은 소제목)
+   - 2~N번 슬라이드: `body` (핵심 사건과 여운을 담백하게 들려주는 4~5장, 각 장 본문은 2~3줄로 간결하게)
 3. 전체 스토리 중심 이미지 매칭 힌트:
    - `story_anchor_subject`에 전체 이야기의 핵심 주인공·사물·사건을 영문 2~4단어로 적으세요 (예: "golden retriever rescue").
    - `story_visual_style`에 전체 카드가 공유할 사진 톤을 영문으로 적으세요 (예: "warm natural documentary photography").
@@ -313,7 +329,7 @@ def generate_card_news_with_status(
         resolved_theme = "dark"
     resolved_accent = (accent_color or os.getenv("ACCENT_COLOR", "#2563EB")).strip()
 
-    draft_prompt = f"""아래 실제 뉴스 소식을 바탕으로 한국어 인스타그램 카드뉴스(6~7장)를 제작해 주세요.
+    draft_prompt = f"""아래 실제 뉴스 소식을 바탕으로 한국어 인스타그램 카드뉴스(5~6장, CTA 슬라이드 없음)를 제작해 주세요.
 
 - 원문 제목: {topic.title}
 - 출처 매체: {topic.source_name}
@@ -324,7 +340,7 @@ def generate_card_news_with_status(
 {topic.summary or "(요약 없음 - 제목과 출처만으로 담백하게 작성하고 불확실한 세부는 생략)"}
 
 주의:
-- 표지 제목, 본문, 배지, CTA 문구에 `\\n`, `/n`, `\\t`, `**`, HTML 태그를 절대 넣지 말고 자연스러운 평문으로만 작성하세요.
+- 표지 제목, 소제목, 본문 문구에 `\\n`, `/n`, `\\t`, `**`, HTML 태그를 절대 넣지 말고 자연스러운 평문으로만 작성하세요.
 - 각 슬라이드마다 장면에 어울리는 영문 `image_query`(3~5단어)와 `image_prompt`를 반드시 작성하세요.
 
 요구 설정:

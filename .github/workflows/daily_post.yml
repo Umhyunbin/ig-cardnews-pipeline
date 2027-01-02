@@ -40,14 +40,13 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       IG_USER_ID: ${{ secrets.IG_USER_ID }}
       IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
-      UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
-      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       OVERRIDE_PAGES_URL: ${{ secrets.GITHUB_PAGES_BASE_URL || vars.GITHUB_PAGES_BASE_URL }}
-      IG_HANDLE: ${{ vars.IG_HANDLE || vars.IG_ACCOUNT_HANDLE || '@warm.daily.news' }}
-      CHANNEL_NAME: ${{ vars.CHANNEL_NAME || '오늘의 따뜻한 소식' }}
       CARD_THEME: ${{ github.event.inputs.theme || vars.CARD_THEME || 'dark' }}
       ACCENT_COLOR: ${{ vars.ACCENT_COLOR || '#2563EB' }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+      IMAGE_MODEL: ${{ vars.IMAGE_MODEL || 'gemini-nano-banana-2.1' }}
+      IMAGE_GEN_ENABLED: ${{ vars.IMAGE_GEN_ENABLED || 'true' }}
+      MAX_GENERATED_IMAGES: ${{ vars.MAX_GENERATED_IMAGES || '6' }}
       DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
       TIMEZONE: Asia/Seoul
       PAGES_POLL_TIMEOUT_SECONDS: "180"
@@ -115,7 +114,6 @@ jobs:
           echo "run_id=${RUN_ID}" >> "$GITHUB_OUTPUT"
           echo "TARGET run_id=${RUN_ID}"
 
-      # [1단계] 고유 run_id 폴더(docs/posts/YYYY-MM-DD-HHMMSS-SHA/)에 이미지·메타·QA 리포트 생성
       - name: Phase 1 - Generate card news images and metadata
         run: python -m src.main --phase generate --date "${{ steps.target-date.outputs.date }}" --run-id "${{ steps.target-date.outputs.run_id }}"
 
@@ -127,7 +125,6 @@ jobs:
           path: docs/posts/${{ steps.target-date.outputs.run_id }}/
           retention-days: 7
 
-      # [2단계] 고유 run_id 폴더 + latest_run.json을 커밋·푸시해 GitHub Pages 신규 배포 트리거
       - name: Commit and push generated images to trigger GitHub Pages
         if: env.DRY_RUN != 'true'
         run: |
@@ -142,12 +139,10 @@ jobs:
             git push origin "HEAD:${{ github.ref_name }}"
           fi
 
-      # [3단계] 고유 URL이 HTTP 200을 반환할 때까지 대기(구버전 캐시 URL 충돌 없음!) 후 IG Carousel 발행
       - name: Phase 2 - Wait for GitHub Pages and publish to Instagram
         if: env.DRY_RUN != 'true'
         run: python -m src.main --phase publish --date "${{ steps.target-date.outputs.date }}" --run-id "${{ steps.target-date.outputs.run_id }}"
 
-      # [4단계] 발행 성공 시 data/history.json 커밋·푸시
       - name: Commit and push updated history.json
         if: env.DRY_RUN != 'true'
         run: |
